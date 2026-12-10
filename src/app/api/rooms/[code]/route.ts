@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { findByToken, joinOrLogin, pick, publicView, removeGuest, resetPin, RoomError, setLocked, setWish } from '@/lib/room';
+import { findByToken, joinOrLogin, publicView, removeGuest, resetPin, RoomError, setWishes } from '@/lib/room';
 import { getRoom, mutate } from '@/lib/store';
-import { bearer, fail } from '@/lib/respond';
+import { bearer, fail, readBody } from '@/lib/respond';
 import type { Room } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +19,7 @@ export async function GET(req: Request, { params }: Ctx) {
 export async function POST(req: Request, { params }: Ctx) {
   try {
     const { code } = await params;
-    const body = await req.json().catch(() => ({}));
+    const body = await readBody(req);
     const token = bearer(req);
 
     if (body.type === 'join') {
@@ -38,12 +38,9 @@ export async function POST(req: Request, { params }: Ctx) {
       mutate(code, (r) => { meId = actor(r); return rule(r, meId); });
 
     switch (body.type) {
-      case 'lock': { const { room } = await run((r, id) => setLocked(r, id, true)); return NextResponse.json({ view: publicView(room, meId) }); }
-      case 'unlock': { const { room } = await run((r, id) => setLocked(r, id, false)); return NextResponse.json({ view: publicView(room, meId) }); }
       case 'remove': { const { room } = await run((r, id) => removeGuest(r, id, body.guestId)); return NextResponse.json({ view: publicView(room, meId) }); }
       case 'resetPin': { const { room } = await run((r, id) => resetPin(r, id, body.guestId)); return NextResponse.json({ view: publicView(room, meId) }); }
-      case 'pick': { const { room } = await run((r, id) => pick(r, id, body.forGuestId)); return NextResponse.json({ view: publicView(room, meId) }); }
-      case 'setWish': { const { room } = await run((r, id) => setWish(r, id, body.wish)); return NextResponse.json({ view: publicView(room, meId) }); }
+      case 'setWishes': { const { room } = await run((r, id) => setWishes(r, id, body.wishes)); return NextResponse.json({ view: publicView(room, meId) }); }
       default: throw new RoomError(400, 'Unknown action.');
     }
   } catch (e) {

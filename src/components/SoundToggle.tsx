@@ -22,7 +22,7 @@ export default function SoundToggle() {
     setMutedState(next);
     setMuted(next);
     saveMuted(next);
-    if (!next) { unlockSound(); play.sit(); }
+    if (!next) { unlockSound(); play.join(); }
   }
 
   return (

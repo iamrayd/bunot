@@ -54,7 +54,7 @@ export default function SharePanel({ link, code, roomName }: { link: string; cod
   }, [copied]);
 
   async function share() {
-    try { await navigator.share({ title: 'Bunot', text: `Join ${roomName} and draw your manito or manita.`, url: link }); } catch { /* closed the share sheet */ }
+    try { await navigator.share({ title: 'Bunot', text: `Join ${roomName} and add your wishlist.`, url: link }); } catch { /* closed the share sheet */ }
   }
 
   return (

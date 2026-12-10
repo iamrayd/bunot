@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { choosePick, createRoom, findByToken, joinOrLogin, pick, publicView, removeGuest, resetPin, RoomError, setLocked, setWish } from './room';
-import type { Room } from './types';
+import { createRoom, findByToken, joinOrLogin, publicView, removeGuest, resetPin, RoomError, setWishes } from './room';
+import { MAX_GUESTS, type Room } from './types';
 
 const NOW = 1_800_000_000_000;
 
@@ -15,24 +15,24 @@ function roomWith(names: string[]) {
 }
 const idOf = (room: Room, name: string) => room.guests.find((g) => g.name === name)!.id;
 const status = (fn: () => unknown) => { try { fn(); } catch (e) { return (e as RoomError).status; } return 0; };
-
-/** Small seeded generator so failures are repeatable. */
-function seeded(seed: number) {
-  return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
-}
+const wishesOf = (room: Room, name: string) => publicView(room, idOf(room, name)).guests.find((g) => g.name === name)!.wishes;
 
 describe('create and join', () => {
-  it('creates a room whose first guest is the host', () => {
+  it('creates a room whose first guest is the host with an empty list', () => {
     const { room, tokens } = roomWith(['Aira']);
     expect(room.hostId).toBe(room.guests[0].id);
+    expect(room.guests[0].wishes).toEqual([]);
     expect(findByToken(room, tokens.Aira)!.name).toBe('Aira');
     expect(findByToken(room, 'nope')).toBeNull();
+    expect(Object.keys(room).sort()).toEqual(['code', 'createdAt', 'guests', 'hostId', 'name']);
   });
 
-  it('rejects bad names and PINs', () => {
+  it('rejects bad names, PINs and room names', () => {
     const { room } = roomWith(['Aira']);
     expect(status(() => joinOrLogin(room, { name: '   ', pin: '1234' }, NOW))).toBe(400);
+    expect(status(() => joinOrLogin(room, { name: { toString: 1 }, pin: '1234' }, NOW))).toBe(400);
     expect(status(() => joinOrLogin(room, { name: 'Bea', pin: '12a4' }, NOW))).toBe(400);
+    expect(status(() => joinOrLogin(room, { name: 'Bea', pin: { toString: 1 } }, NOW))).toBe(400);
     expect(status(() => createRoom('X', { roomName: '', name: 'A', pin: '1234' }, NOW))).toBe(400);
   });
 
@@ -40,8 +40,6 @@ describe('create and join', () => {
     const { room } = roomWith(['Aira']);
     joinOrLogin(room, { name: 'Maria Cristina Dela Cruz', pin: '1234', sweater: 42 }, NOW);
     expect(room.guests[1].name).toBe('Maria Cristina Dela');
-    joinOrLogin(room, { name: 'Lola Concepcion', pin: '1234' }, NOW);
-    expect(room.guests[2].name).toBe('Lola Concepcion');
     expect(room.guests[1].sweater).toBe(0xc2283a);
   });
 
@@ -60,144 +58,88 @@ describe('create and join', () => {
     expect(joinOrLogin(room, { name: 'Bea', pin: '2222' }, NOW + 5 * 60 * 1000 + 1).error).toBeUndefined();
   });
 
-  it('never leaks secrets or other picks in the public view', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
-    setLocked(room, room.hostId, true);
-    pick(room, idOf(room, 'Bea'));
-    const json = JSON.stringify(publicView(room, idOf(room, 'Aira')));
-    expect(json).not.toMatch(/pinHash|pinSalt|tokenHashes/);
-    expect(publicView(room, idOf(room, 'Aira')).me!.pickName).toBeNull();
-    expect(publicView(room, idOf(room, 'Bea')).me!.pickName).toBeTruthy();
-    expect(publicView(room, null).me).toBeNull();
+  it('holds at most 30 guests', () => {
+    const { room } = roomWith(Array.from({ length: MAX_GUESTS }, (_, i) => 'g' + i));
+    expect(status(() => joinOrLogin(room, { name: 'Late', pin: '1234' }, NOW))).toBe(403);
+    expect(joinOrLogin(room, { name: 'g1', pin: '2222' }, NOW).result).toBeTruthy();
   });
 });
 
 describe('wishes', () => {
-  it('lets a guest set, trim, and clear their own wish', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
-    setWish(room, idOf(room, 'Bea'), '  Warm   socks  ');
-    expect(publicView(room, idOf(room, 'Bea')).me!.wish).toBe('Warm socks');
-    setWish(room, idOf(room, 'Bea'), 'x'.repeat(200));
-    expect(publicView(room, idOf(room, 'Bea')).me!.wish).toHaveLength(80);
-    setWish(room, idOf(room, 'Bea'), undefined);
-    expect(publicView(room, idOf(room, 'Bea')).me!.wish).toBe('');
-    expect(status(() => setWish(room, 'nobody', 'A pony'))).toBe(404);
+  it('collapses whitespace, caps lengths and drops entries without a title', () => {
+    const { room } = roomWith(['Aira', 'Bea']);
+    setWishes(room, idOf(room, 'Bea'), [
+      { title: '  Warm \n  socks ', note: ' size\t\t8 ' },
+      { title: '   ', note: 'orphan note' },
+      { title: 'x'.repeat(200), note: 'y'.repeat(200), extra: 'no' },
+      { title: 'Mug' },
+      null, 'text', 7, { title: { toString: 1 } },
+    ]);
+    expect(wishesOf(room, 'Bea')).toEqual([
+      { title: 'Warm socks', note: 'size 8' },
+      { title: 'x'.repeat(40), note: 'y'.repeat(60) },
+      { title: 'Mug', note: '' },
+    ]);
+    setWishes(room, idOf(room, 'Bea'), []);
+    expect(wishesOf(room, 'Bea')).toEqual([]);
   });
 
-  it('shows a wish only to the guest who drew its owner', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
-    for (const name of ['Aira', 'Bea', 'Carla']) setWish(room, idOf(room, name), `Wish of ${name}`);
-    // Nobody has picked: no view carries anyone else's wish, not even the host's.
-    for (const name of ['Aira', 'Bea', 'Carla']) {
-      const view = publicView(room, idOf(room, name));
-      expect(view.me!.pickWish).toBe('');
-      expect(JSON.stringify(view).match(/Wish of \w+/g)).toEqual([`Wish of ${name}`]);
-    }
-    expect(JSON.stringify(publicView(room, null))).not.toMatch(/Wish of/);
-    setLocked(room, room.hostId, true);
-    for (const name of ['Aira', 'Bea', 'Carla']) pick(room, idOf(room, name));
-    for (const name of ['Aira', 'Bea', 'Carla']) {
-      const view = publicView(room, idOf(room, name));
-      expect(view.me!.pickWish).toBe(`Wish of ${view.me!.pickName}`);
-      expect(new Set(JSON.stringify(view).match(/Wish of \w+/g))).toEqual(new Set([`Wish of ${name}`, `Wish of ${view.me!.pickName}`]));
-    }
+  it('never cuts an emoji in half', () => {
+    const { room } = roomWith(['Aira']);
+    setWishes(room, room.hostId, [{ title: 'a'.repeat(39) + '🎁', note: '' }]);
+    expect(wishesOf(room, 'Aira')[0].title).toBe('a'.repeat(39));
   });
 
-  it('follows a wish changed after the pick, and loads guests saved before wishes existed', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
-    for (const g of room.guests) delete g.wish;
-    setLocked(room, room.hostId, true);
-    pick(room, idOf(room, 'Aira'));
-    const before = publicView(room, idOf(room, 'Aira'));
-    expect(before.me!.wish).toBe('');
-    expect(before.me!.pickWish).toBe('');
-    setWish(room, before.me!.pickId!, 'A book');
-    expect(publicView(room, idOf(room, 'Aira')).me!.pickWish).toBe('A book');
+  it('rejects a non-list, more than 10 wishes, and unknown guests', () => {
+    const { room } = roomWith(['Aira']);
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ title: 'w' + i, note: '' }));
+    for (const bad of [undefined, null, 'socks', { length: 1 }]) expect(status(() => setWishes(room, room.hostId, bad))).toBe(400);
+    expect(status(() => setWishes(room, room.hostId, many(11)))).toBe(400);
+    setWishes(room, room.hostId, many(10));
+    expect(wishesOf(room, 'Aira')).toHaveLength(10);
+    expect(status(() => setWishes(room, 'nobody', []))).toBe(404);
+  });
+
+  it('shows wishes only to signed-in guests and never leaks secrets', () => {
+    const { room } = roomWith(['Aira', 'Bea']);
+    setWishes(room, idOf(room, 'Bea'), [{ title: 'Secret kite', note: '' }]);
+    expect(publicView(room, idOf(room, 'Aira')).guests[1].wishes).toEqual([{ title: 'Secret kite', note: '' }]);
+    for (const meId of [null, 'stranger']) {
+      const view = publicView(room, meId);
+      expect(view.me).toBeNull();
+      expect(view.guests.map((g) => g.wishes)).toEqual([[], []]);
+      expect(JSON.stringify(view)).not.toMatch(/Secret kite/);
+    }
+    expect(JSON.stringify(publicView(room, room.hostId))).not.toMatch(/pin(Hash|Salt)|token|fails|lockedUntil|nameKey/i);
+  });
+
+  it('treats guests saved by the old app as having no wishes, without leaking old fields', () => {
+    const { room } = roomWith(['Aira', 'Bea']);
+    for (const g of room.guests) { delete g.wishes; Object.assign(g, { pick: 'zzz', wish: 'old hint' }); }
+    const view = publicView(room, room.hostId);
+    expect(view.guests.map((g) => g.wishes)).toEqual([[], []]);
+    expect(JSON.stringify(view)).not.toMatch(/old hint|zzz/);
   });
 });
 
 describe('host controls', () => {
-  it('needs 3 guests to lock, and only the host can lock', () => {
-    const { room } = roomWith(['Aira', 'Bea']);
-    expect(status(() => setLocked(room, room.hostId, true))).toBe(409);
-    joinOrLogin(room, { name: 'Carla', pin: '3333' }, NOW);
-    expect(status(() => setLocked(room, idOf(room, 'Bea'), true))).toBe(403);
-    setLocked(room, room.hostId, true);
-    expect(room.locked).toBe(true);
-  });
-
-  it('blocks new guests once locked but lets existing guests sign in', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
-    setLocked(room, room.hostId, true);
-    expect(status(() => joinOrLogin(room, { name: 'Dan', pin: '4444' }, NOW))).toBe(403);
-    expect(joinOrLogin(room, { name: 'Carla', pin: '2222' }, NOW).result).toBeTruthy();
-  });
-
-  it('allows unlock only before the first pick', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
-    setLocked(room, room.hostId, true);
-    setLocked(room, room.hostId, false);
-    expect(room.locked).toBe(false);
-    setLocked(room, room.hostId, true);
-    pick(room, idOf(room, 'Bea'));
-    expect(status(() => setLocked(room, room.hostId, false))).toBe(409);
-  });
-
-  it('removes guests only while unlocked, never the host', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla', 'Dan']);
+  it('removes guests, never the host, and only for the host', () => {
+    const { room, tokens } = roomWith(['Aira', 'Bea', 'Carla']);
     expect(status(() => removeGuest(room, room.hostId, room.hostId))).toBe(409);
-    expect(status(() => removeGuest(room, idOf(room, 'Bea'), idOf(room, 'Dan')))).toBe(403);
-    removeGuest(room, room.hostId, idOf(room, 'Dan'));
-    expect(room.guests.map((g) => g.name)).toEqual(['Aira', 'Bea', 'Carla']);
-    setLocked(room, room.hostId, true);
-    expect(status(() => removeGuest(room, room.hostId, idOf(room, 'Bea')))).toBe(409);
+    expect(status(() => removeGuest(room, idOf(room, 'Bea'), idOf(room, 'Carla')))).toBe(403);
+    expect(status(() => removeGuest(room, room.hostId, 'nobody'))).toBe(404);
+    removeGuest(room, room.hostId, idOf(room, 'Carla'));
+    expect(room.guests.map((g) => g.name)).toEqual(['Aira', 'Bea']);
+    expect(findByToken(room, tokens.Carla)).toBeNull();
   });
 
   it('PIN reset signs the guest out and lets them set a new PIN', () => {
-    const { room, tokens } = roomWith(['Aira', 'Bea', 'Carla']);
+    const { room, tokens } = roomWith(['Aira', 'Bea']);
+    expect(status(() => resetPin(room, idOf(room, 'Bea'), room.hostId))).toBe(403);
     resetPin(room, room.hostId, idOf(room, 'Bea'));
     expect(findByToken(room, tokens.Bea)).toBeNull();
     expect(joinOrLogin(room, { name: 'Bea', pin: '9999' }, NOW).result).toBeTruthy();
     expect(joinOrLogin(room, { name: 'Bea', pin: '2222' }, NOW).error!.status).toBe(401);
     expect(joinOrLogin(room, { name: 'Bea', pin: '9999' }, NOW).result).toBeTruthy();
-  });
-});
-
-describe('picking', () => {
-  it('needs a locked room and allows one pick per guest', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
-    expect(status(() => pick(room, idOf(room, 'Bea')))).toBe(409);
-    setLocked(room, room.hostId, true);
-    pick(room, idOf(room, 'Bea'));
-    expect(status(() => pick(room, idOf(room, 'Bea')))).toBe(409);
-  });
-
-  it('lets only the host pick on behalf of someone', () => {
-    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
-    setLocked(room, room.hostId, true);
-    expect(status(() => pick(room, idOf(room, 'Bea'), idOf(room, 'Carla')))).toBe(403);
-    const out = pick(room, room.hostId, idOf(room, 'Carla'));
-    expect(out.result).toEqual({ pickerId: idOf(room, 'Carla'), onBehalf: true });
-    expect(room.guests.find((g) => g.name === 'Aira')!.pick).toBeNull();
-  });
-
-  it('forces the second-to-last picker to take the last picker when that avoids a dead end', () => {
-    // A drew B, so C and B still wait. C is undrawn. B must draw C, or C would be left with only C.
-    const guests = [{ id: 'A', pick: 'B' }, { id: 'B', pick: null }, { id: 'C', pick: null }];
-    for (let i = 0; i < 50; i++) expect(choosePick(guests, 'B', seeded(i))).toBe('C');
-  });
-
-  it('always ends with everyone drawing exactly one other person, for every size and order', () => {
-    for (let n = 3; n <= 30; n++) {
-      for (let trial = 0; trial < 60; trial++) {
-        const rng = seeded(n * 1000 + trial);
-        const guests = Array.from({ length: n }, (_, i) => ({ id: 'g' + i, pick: null as string | null }));
-        const order = guests.map((g) => g.id).sort(() => rng() - 0.5);
-        for (const id of order) guests.find((g) => g.id === id)!.pick = choosePick(guests, id, rng);
-        const picks = guests.map((g) => g.pick);
-        expect(new Set(picks).size).toBe(n);
-        expect(guests.every((g) => g.pick && g.pick !== g.id)).toBe(true);
-      }
-    }
   });
 });

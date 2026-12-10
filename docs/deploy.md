@@ -25,7 +25,7 @@ Bunot runs on Vercel and stores rooms in Supabase. Without the Supabase variable
 
 4. Deploy.
 
-The two `NEXT_PUBLIC_` values only let browsers hear "this room changed" pings. Without them the app still works and refreshes every 4 seconds.
+Set both `NEXT_PUBLIC_` values in production: live walking needs them. Redeploy after changing them.
 
 ## 3. Check the deploy
 

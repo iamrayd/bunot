@@ -22,7 +22,7 @@ export default function IdentityFields({ value, onChange, idPrefix }: { value: I
         </div>
       </div>
       <fieldset>
-        <legend>Sweater</legend>
+        <legend>Hoodie</legend>
         <div className="swatches">
           {SWEATERS.map((c, i) => (
             <label key={c} aria-label={SWEATER_NAMES[i]} title={SWEATER_NAMES[i]}>

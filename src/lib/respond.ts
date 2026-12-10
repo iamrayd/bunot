@@ -11,3 +11,8 @@ export function bearer(req: Request) {
   const h = req.headers.get('authorization') || '';
   return h.startsWith('Bearer ') ? h.slice(7) : null;
 }
+
+/** The JSON body as an object. Missing, broken or `null` bodies read as empty. */
+export async function readBody(req: Request): Promise<Record<string, unknown>> {
+  return (await req.json().catch(() => null)) ?? {};
+}

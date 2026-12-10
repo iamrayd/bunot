@@ -15,8 +15,6 @@ export default function Landing() {
   const [tab, setTab] = useState<Tab>('create');
   const [who, setWho] = useState<Identity>({ name: '', pin: '', sweater: SWEATERS[1] });
   const [roomName, setRoomName] = useState('');
-  const [exchangeDate, setExchangeDate] = useState('');
-  const [budget, setBudget] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,7 +36,7 @@ export default function Landing() {
     if (!/^\d{4}$/.test(who.pin)) { setError('Your PIN needs exactly 4 digits.'); return; }
     setBusy(true); setError('');
     try {
-      const { token, view } = await api.create({ ...who, roomName, exchangeDate, budget });
+      const { token, view } = await api.create({ ...who, roomName });
       saveToken(view.code, token);
       router.push(`/r/${view.code}`);
     } catch (err) {
@@ -53,14 +51,15 @@ export default function Landing() {
 
   return (
     <main className="app">
-      <SceneCanvas onReady={(s) => s?.say('Ho ho ho! Welcome.', 4)} />
+      <SceneCanvas onReady={(s) => s?.setBoard({ open: false, title: 'Wishlists', subtitle: 'Start or join a room' })} />
       <header className="top">
-        <div className="brand"><b>Bunot</b><span>manito, manita</span></div>
+        <div className="brand"><b>Bunot</b><span>wishlist room</span></div>
         <SoundToggle />
       </header>
+      <div className="sheet">
       <section className="panel">
-        <h1>Gift exchange by the fire</h1>
-        <p>Gather the family in Santa&apos;s living room. Everyone draws one rolled paper from the jar, and nobody else sees the name.</p>
+        <h1>Christmas wishes by the fire</h1>
+        <p>Gather everyone in one 3D Christmas room. Write a wishlist and read the others on the billboard.</p>
         <div className="tabs" role="tablist" aria-label="Start or join" onKeyDown={onTabKey}>
           <button type="button" role="tab" id="tab-create" aria-controls="pane-create" aria-selected={tab === 'create'} tabIndex={tab === 'create' ? 0 : -1} onClick={() => show('create')}>Start a room</button>
           <button type="button" role="tab" id="tab-join" aria-controls="pane-join" aria-selected={tab === 'join'} tabIndex={tab === 'join' ? 0 : -1} onClick={() => show('join')}>Join a room</button>
@@ -71,20 +70,10 @@ export default function Landing() {
               <label htmlFor="room-name">Room name</label>
               <input id="room-name" type="text" maxLength={40} placeholder="e.g. Reyes family Christmas" value={roomName} onChange={(e) => setRoomName(e.target.value)} />
             </div>
-            <div className="row">
-              <div className="field">
-                <label htmlFor="room-date">Exchange date <span className="opt">optional</span></label>
-                <input id="room-date" type="date" value={exchangeDate} onChange={(e) => setExchangeDate(e.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor="room-budget">Budget <span className="opt">optional</span></label>
-                <input id="room-budget" type="text" maxLength={20} placeholder="e.g. ₱300" value={budget} onChange={(e) => setBudget(e.target.value)} />
-              </div>
-            </div>
             <IdentityFields idPrefix="create" value={who} onChange={setWho} />
             <p className="error" role="alert">{error}</p>
             <button className="btn" type="submit" disabled={busy}>{busy ? 'Opening the room…' : 'Start the room'}</button>
-            <p className="note">You host this room and also join the exchange. Your name and PIN open your seat on any phone.</p>
+            <p className="note">You host this room and get a wishlist too. Your name and PIN open your seat on any phone.</p>
           </form>
         ) : (
           <form id="pane-join" role="tabpanel" aria-labelledby="tab-join" onSubmit={join} noValidate>
@@ -99,6 +88,7 @@ export default function Landing() {
           </form>
         )}
       </section>
+      </div>
     </main>
   );
 }

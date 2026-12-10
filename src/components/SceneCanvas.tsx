@@ -2,40 +2,45 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createRoomScene, type RoomScene } from '@/scene/roomScene';
+import type { Walk } from '@/lib/presence';
 
-/** Mounts the 3D room behind the UI. Must sit inside a positioned, sized parent (.app). */
-export default function SceneCanvas({ onReady }: { onReady: (scene: RoomScene | null) => void }) {
+type Props = { onReady: (s: RoomScene | null) => void; onFail?: () => void; onBoard?: () => void; onWalk?: (w: Walk) => void };
+
+export default function SceneCanvas(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
-  const bubble = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const latest = useRef(props);
+  useEffect(() => { latest.current = props; });
 
   useEffect(() => {
-    const c = canvas.current!;
-    const root = c.parentElement!;
-    // The top bar and the panel float over the room. The scene frames itself in the space they leave.
+    const c = canvas.current!, root = c.parentElement!;
+    const sheet = root.querySelector<HTMLElement>('.sheet');
     const insets = () => {
       const r = root.getBoundingClientRect();
       const top = root.querySelector('.top')?.getBoundingClientRect();
-      const panel = root.querySelector('.panel')?.getBoundingClientRect();
-      return { top: top ? top.bottom - r.top : 0, bottom: panel ? r.bottom - panel.top : 0 };
+      const s = sheet?.getBoundingClientRect();
+      const side = !s || (!!sheet!.querySelector('.panel:not([hidden])') && s.width < r.width * 0.45);
+      return { top: top ? top.bottom - r.top : 0, bottom: side ? 0 : Math.max(0, r.bottom - s.top) };
     };
-    const scene = createRoomScene({ root, canvas: c, labels: labels.current!, bubble: bubble.current!, insets });
-    if (!scene) { setFailed(true); return; }
-    const ro = new ResizeObserver(() => scene.refit());
-    root.querySelectorAll('.top, .panel').forEach((el) => ro.observe(el));
-    onReady(scene);
-    return () => { ro.disconnect(); onReady(null); scene.dispose(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let scene: RoomScene | null = null;
+    try {
+      scene = createRoomScene({ root, canvas: c, labels: labels.current!, insets,
+        onBoard: () => latest.current.onBoard?.(), onWalk: (w) => latest.current.onWalk?.(w) });
+    } catch (e) { console.error(e); }
+    if (!scene) { setFailed(true); latest.current.onFail?.(); return; }
+    const made = scene;
+    const ro = new ResizeObserver(() => made.refit());
+    root.querySelectorAll('.top, .sheet').forEach((el) => ro.observe(el));
+    latest.current.onReady(made);
+    return () => { ro.disconnect(); latest.current.onReady(null); made.dispose(); };
   }, []);
 
   return (
     <>
-      <canvas ref={canvas} className="scene" aria-label="Christmas living room with Santa, a fireplace, a tree, and guests sitting on the rug" />
-      <div className="vignette" aria-hidden="true" />
+      <canvas ref={canvas} className="scene" aria-label="Christmas room with a wishlist billboard" />
       <div ref={labels} className="labels" aria-hidden="true" />
-      <div ref={bubble} className="bubble" aria-hidden="true" />
-      {failed && <p className="fallback">Your browser could not draw the 3D room. Everything else still works.</p>}
+      {failed && <p className="fallback">Your browser could not draw the 3D room. Wishlists still work.</p>}
     </>
   );
 }

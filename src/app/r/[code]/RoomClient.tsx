@@ -2,82 +2,60 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import SceneCanvas from '@/components/SceneCanvas';
+import BoardReader from '@/components/BoardReader';
 import HostPanel from '@/components/HostPanel';
-import JarPicker, { type Drawn } from '@/components/JarPicker';
 import JoinPanel from '@/components/JoinPanel';
-import ResultTag from '@/components/ResultTag';
+import SceneCanvas from '@/components/SceneCanvas';
 import SharePanel from '@/components/SharePanel';
 import SoundToggle from '@/components/SoundToggle';
-import WishField from '@/components/WishField';
-import { api, ApiError, clearToken, copyText, loadToken, saveToken } from '@/lib/client';
-import { play } from '@/lib/sound';
-import { MIN_GUESTS, type RoomView } from '@/lib/types';
+import WishlistEditor from '@/components/WishlistEditor';
+import { api, ApiError, clearToken, loadToken, saveToken } from '@/lib/client';
+import { connectPresence, type Walk } from '@/lib/presence';
+import { WISHES_PER_PAGE, type RoomView, type Wish } from '@/lib/types';
 import type { RoomScene } from '@/scene/roomScene';
-
-const POLL_MS = 4000;
-
-/** "Exchange in 12 days, on Dec 24" from a yyyy-mm-dd date. Empty when the date is missing or invalid. */
-function exchangeLine(iso: string) {
-  const day = new Date(iso + 'T00:00:00');
-  if (!iso || Number.isNaN(day.getTime())) return '';
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const days = Math.round((day.getTime() - today.getTime()) / 86_400_000);
-  const nice = day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  if (days > 1) return `Exchange in ${days} days, on ${nice}`;
-  if (days === 1) return `Exchange tomorrow, ${nice}`;
-  if (days === 0) return 'Exchange today';
-  return `Exchange was on ${nice}`;
-}
 
 export default function RoomClient({ code }: { code: string }) {
   const [scene, setScene] = useState<RoomScene | null>(null);
+  const [noScene, setNoScene] = useState(false);
   const [view, setView] = useState<RoomView | null>(null);
-  const [missing, setMissing] = useState<{ title: string; text: string } | null>(null);
-  const [offline, setOffline] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const [hostOpen, setHostOpen] = useState(false);
-  const [revealed, setRevealed] = useState(false);
-  const [switching, setSwitching] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [link, setLink] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [missing, setMissing] = useState('');
+  const [open, setOpen] = useState(true);
+  const [manage, setManage] = useState(false);
+  const [reader, setReader] = useState<{ id: string; page: number } | null>(null);
+  const [draft, setDraft] = useState<Wish[] | null>(null);
   const token = useRef<string | null>(null);
-  const prev = useRef<RoomView | null>(null);
-  const pendingView = useRef<RoomView | null>(null);
-  const fails = useRef(0);
-  /** Counts seat changes on this phone. An answer that was asked for by an earlier seat is dropped. */
-  const seat = useRef(0);
+  /** Bumped on every seat change or save, so older answers are dropped. */
+  const version = useRef(0);
+  const presence = useRef<ReturnType<typeof connectPresence> | null>(null);
+  const moves = useRef(new Map<string, Walk>());
+  const sceneNow = useRef<RoomScene | null>(null);
+  const placed = useRef<{ scene: RoomScene | null; ids: Set<string> }>({ scene: null, ids: new Set() });
+
+  const me = view?.me ?? null;
+  const meId = me?.id ?? null;
+  const person = reader && me ? view?.guests.find((g) => g.id === reader.id) ?? view?.guests.find((g) => g.id === me.id) : undefined;
+  const pages = Math.max(1, Math.ceil((person?.wishes.length ?? 0) / WISHES_PER_PAGE));
+  const page = Math.min(reader?.page ?? 0, pages - 1);
+  const shown = person?.wishes.slice(page * WISHES_PER_PAGE, (page + 1) * WISHES_PER_PAGE) ?? [];
 
   const refresh = useCallback(async () => {
-    const asked = token.current;
+    const asked = version.current;
     try {
-      const { view: v } = await api.view(code, asked);
-      // The seat changed while this request was in the air (switch person, sign in). Drop the stale answer.
-      if (token.current !== asked) return;
-      fails.current = 0;
-      setView(v); setMissing(null); setOffline(false);
+      const { view: v } = await api.view(code, token.current);
+      if (version.current !== asked) return;
+      setView(v); setMissing('');
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) setMissing({ title: 'Room not found', text: e.message });
-      else if (e instanceof ApiError && e.status === 503) setMissing({ title: 'The room is not ready', text: e.message });
-      else if (++fails.current >= 2) setOffline(true);
+      if (e instanceof ApiError && (e.status === 404 || e.status === 503)) setMissing(e.message);
     }
   }, [code]);
 
-  // First load, then poll while the tab is visible. A hidden tab also turns the result tag face down.
   useEffect(() => {
     token.current = loadToken(code);
-    setLink(`${window.location.origin}/r/${code}`);
     refresh();
-    const id = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
-    const onShow = () => { if (document.hidden) setRevealed(false); else refresh(); };
-    document.addEventListener('visibilitychange', onShow);
-    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onShow); };
+    const id = setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+    return () => clearInterval(id);
   }, [code, refresh]);
 
-  // Instant updates when Supabase Realtime is configured. Polling above is the fallback.
   useEffect(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !anon) return;
@@ -92,179 +70,97 @@ export default function RoomClient({ code }: { code: string }) {
     return () => { cancelled = true; stop(); };
   }, [code, refresh]);
 
-  // Push the view into the 3D room and animate what changed since last time.
   useEffect(() => {
+    setDraft(null); setReader(null); setManage(false);
+    if (!meId || !token.current) { setOpen(true); return; }
+    const conn = connectPresence({ code, token: token.current, meId,
+      onMove: (id, walk) => { moves.current.set(id, walk); sceneNow.current?.moveGuest(id, walk); } });
+    presence.current = conn;
+    return () => { presence.current = null; conn.close(); };
+  }, [code, meId]);
+
+  useEffect(() => {
+    sceneNow.current = scene;
     if (!scene || !view) return;
-    const meId = view.me?.id ?? null;
-    scene.setGuests(view.guests, meId);
-    const before = prev.current;
-    if (before && before !== view) {
-      for (const g of view.guests) {
-        if (g.id === meId) continue;
-        const was = before.guests.find((x) => x.id === g.id);
-        if (!was) { scene.say(`Welcome, ${g.name}!`, 2.2); play.sit(); }
-        else if (!was.hasPicked && g.hasPicked) { scene.flyPaper(g.id); scene.say('Ho ho ho!', 1.8); play.paper(); }
-      }
-      if (!before.locked && view.locked) { scene.say('The jar is open!', 2.5); play.open(); }
+    if (placed.current.scene !== scene) placed.current = { scene, ids: new Set() };
+    scene.setGuests(view.guests.map(({ id, name, sweater }) => ({ id, name, sweater })), meId);
+    // Send newly placed guests to where they last reported being.
+    for (const g of view.guests) {
+      const walk = moves.current.get(g.id);
+      if (walk && g.id !== meId && !placed.current.ids.has(g.id)) scene.moveGuest(g.id, walk);
     }
-    prev.current = view;
-    // The star floats over the guest I drew. It follows the tag: hidden unless I chose to peek.
-    scene.setStar(revealed && !picking ? view.me?.pickId ?? null : null);
-  }, [scene, view, revealed, picking]);
+    placed.current.ids = new Set(view.guests.map((g) => g.id));
+  }, [scene, view, meId]);
 
-  useEffect(() => {
-    if (!copied) return;
-    const id = setTimeout(() => setCopied(false), 1800);
-    return () => clearTimeout(id);
-  }, [copied]);
+  const boardKey = JSON.stringify(person
+    ? { open: true, title: `${person.name}'s wishlist`, wishes: shown, footer: shown.length ? `Page ${page + 1} of ${pages}` : 'No wishes yet' }
+    : { open: false, title: 'Wishlists', subtitle: me ? 'Tap to read' : 'Join to read them' });
+  useEffect(() => { scene?.setBoard(JSON.parse(boardKey)); }, [scene, boardKey]);
 
-  const me = view?.me ?? null;
-  const host = view?.guests.find((g) => g.isHost) ?? null;
-  const total = view?.guests.length ?? 0;
-  const drawnCount = view?.guests.filter((g) => g.hasPicked).length ?? 0;
-  const allDrawn = !!view?.locked && total > 0 && drawnCount === total;
-  const details = view ? [exchangeLine(view.exchangeDate), view.budget && `Budget ${view.budget}`].filter(Boolean) as string[] : [];
+  const applyView = (v: RoomView) => { version.current += 1; setView(v); };
+  const closeReader = useCallback(() => setReader(null), []);
 
-  const seatNow = seat.current;
-  /** For answers to actions started from this render: ignored if the seat changed while they were in the air. */
-  const applyView = (v: RoomView) => { if (seat.current === seatNow) setView(v); };
-
-  function seated(t: string, v: RoomView) {
-    seat.current += 1;
-    token.current = t; saveToken(code, t);
-    setRevealed(false); setHostOpen(false); setSwitching(false); setError('');
-    setView(v);
+  function openReader() {
+    if (!view) return;
+    if (!me) { setOpen(true); alert('Join the room first to read the wishlists.'); return; }
+    const first = view.guests.find((g) => g.id !== me.id && g.wishes.length) ?? view.guests[0];
+    setReader((r) => r ?? { id: first.id, page: 0 });
   }
-  /** Leave this seat on this phone so another relative can use it. The seat itself stays in the room. */
   function switchPerson() {
-    seat.current += 1;
-    clearToken(code); token.current = null;
-    setRevealed(false); setHostOpen(false); setSwitching(false); setError('');
-    setView((v) => (v ? { ...v, me: null } : v));
+    if (draft && !confirm('Your unsaved wishes will be lost. Switch person?')) return;
+    clearToken(code); token.current = null; version.current += 1;
+    setView((v) => (v ? { ...v, me: null, guests: v.guests.map((g) => ({ ...g, wishes: [] })) } : v));
     refresh();
   }
-  async function lockRoom() {
-    if (busy) return;
-    setBusy(true); setError('');
-    try { applyView((await api.act(code, token.current, { type: 'lock' })).view); } catch (e) { if (seat.current === seatNow) setError((e as Error).message); }
-    setBusy(false);
-  }
 
-  function openJar() {
-    setPicking(true);
-    scene?.setJarRaised(true);
-    scene?.say('Pick one!', 1.2);
-  }
-  const closeJar = useCallback(() => {
-    setPicking(false);
-    scene?.setJarRaised(false);
-    refresh();
-  }, [scene, refresh]);
-  const drawPaper = useCallback(async (): Promise<Drawn> => {
-    const { view: v } = await api.act(code, token.current, { type: 'pick' });
-    pendingView.current = v;
-    return { name: v.me?.pickName ?? '', wish: v.me?.pickWish ?? '' };
-  }, [code]);
-  const afterDraw = useCallback(() => {
-    const v = pendingView.current;
-    pendingView.current = null;
-    setPicking(false);
-    setRevealed(false);
-    scene?.setJarRaised(false);
-    if (v?.me && v.me.id === prev.current?.me?.id) {
-      scene?.flyPaper(v.me.id);
-      scene?.burst(v.me.id);
-      scene?.say('Keep it secret!', 2.4);
-      setView(v);
-    }
-  }, [scene]);
-
-  const progress = view?.locked && (
-    <div className="progress" role="img" aria-label={`${drawnCount} of ${total} guests have drawn`}>
-      <i style={{ width: `${total ? (drawnCount / total) * 100 : 0}%` }} />
-      <span>{allDrawn ? 'Everyone has drawn' : `${drawnCount} of ${total} have drawn`}</span>
-    </div>
-  );
+  const link = typeof window === 'undefined' ? '' : `${window.location.origin}/r/${code}`;
+  const showPanel = !person && (open || !view);
 
   return (
     <main className="app">
-      <SceneCanvas onReady={setScene} />
+      <SceneCanvas onReady={setScene} onFail={() => setNoScene(true)} onBoard={openReader} onWalk={(w) => presence.current?.send(w)} />
       <header className="top">
-        <Link className="brand" href="/"><b>Bunot</b><span>manito, manita</span></Link>
-        {offline && <div className="chip warn" role="status">Reconnecting…</div>}
-        {view && (
-          <button type="button" className="chip" onClick={async () => setCopied(await copyText(link))} title="Copy the room link">
-            {copied ? <span>Link copied</span> : <><span>Room <code>{view.code}</code></span><span className="count">{total} guest{total === 1 ? '' : 's'}</span></>}
-          </button>
-        )}
+        <Link className="brand" href="/"><b>Bunot</b><span>wishlist room</span></Link>
+        {view && <div className="chip"><span>Room <code>{view.code}</code></span><span className="count">{view.guests.length} guest{view.guests.length === 1 ? '' : 's'}</span></div>}
         <SoundToggle />
       </header>
 
-      <section className="panel">
-        {missing ? (
-          <>
-            <h1>{missing.title}</h1>
-            <p>{missing.text}</p>
-            <Link className="btn" href="/">Back to the start</Link>
-          </>
-        ) : !view ? (
-          <><h1>Opening the door…</h1><p>Finding room {code}.</p></>
-        ) : !me ? (
-          <JoinPanel code={code} view={view} onJoined={seated} />
-        ) : hostOpen && me.isHost ? (
-          <HostPanel code={code} link={link} view={view} token={token.current} onView={applyView} onClose={() => setHostOpen(false)} />
-        ) : switching ? (
-          <>
-            <h1>Switch person?</h1>
-            <p>This phone leaves {me.name}&apos;s seat so someone else can sit down or sign in. {me.name} stays in the room and returns any time with the same name and PIN.</p>
-            <div className="btns">
-              <button className="btn" type="button" onClick={switchPerson}>Switch person</button>
-              <button className="btn ghost" type="button" onClick={() => setSwitching(false)}>Stay as {me.name}</button>
-            </div>
-          </>
-        ) : (
-          <>
-            {!view.locked ? (
-              <>
-                <h1>You are in, {me.name}</h1>
-                {me.isHost ? (
-                  <>
-                    <p>Invite the family to {view.name}. Lock the room once everyone has sat down. Locking opens Santa&apos;s jar.</p>
-                    <SharePanel link={link} code={code} roomName={view.name} />
-                    <p className="error" role="alert">{error}</p>
-                    <button className="btn" type="button" disabled={busy || total < MIN_GUESTS} onClick={lockRoom}>
-                      {total < MIN_GUESTS ? `Waiting for ${MIN_GUESTS - total} more guest${MIN_GUESTS - total === 1 ? '' : 's'}` : busy ? 'Locking…' : 'Lock room and open the jar'}
-                    </button>
-                  </>
-                ) : (
-                  <p>Welcome to {view.name}. Get comfy. {host ? host.name : 'The host'} opens Santa&apos;s jar once everyone has sat down.</p>
-                )}
-              </>
-            ) : !me.pickName ? (
-              <>
-                <h1>Your turn, {me.name}</h1>
-                <p>Santa&apos;s jar holds {view.papersLeft} rolled paper{view.papersLeft === 1 ? '' : 's'}. Pick any one.</p>
-                <button className="btn big" type="button" onClick={openJar} disabled={picking}>Pick from the jar</button>
-              </>
-            ) : (
-              <>
-                <h1>Santa has spoken</h1>
-                <ResultTag name={me.pickName} wish={me.pickWish} revealed={revealed} onToggle={() => setRevealed((r) => !r)} />
-                <p className="note">Only you can see this tag. Your name and PIN open it again on any phone.</p>
-              </>
-            )}
-            {progress}
-            {details.length > 0 && <ul className="details">{details.map((d) => <li key={d}>{d}</li>)}</ul>}
-            <WishField key={me.id} code={code} token={token.current} value={me.wish} onView={applyView} />
-            <div className="btns foot">
-              {me.isHost && <button className="btn ghost" type="button" onClick={() => setHostOpen(true)}>Manage guests</button>}
-              <button className="btn ghost" type="button" onClick={() => setSwitching(true)}>Not {me.name}? Switch person</button>
-            </div>
-          </>
+      <div className="sheet">
+        {person && view && (
+          <BoardReader people={view.guests} person={person} wishes={shown} page={page} pages={pages} visible={noScene}
+            onPick={(id) => setReader({ id, page: 0 })} onPage={(n) => setReader({ id: person.id, page: n })} onClose={closeReader} />
         )}
-      </section>
-
-      {picking && view && <JarPicker count={view.papersLeft} onChoose={drawPaper} onDone={afterDraw} onCancel={closeJar} />}
+        {!person && !showPanel && (
+          <div className="dock">
+            <button type="button" className="btn" onClick={() => setOpen(true)}>{me ? `My wishlist${draft ? ' (unsaved)' : ''}` : 'Join the room'}</button>
+            {me && <button type="button" className="btn" onClick={openReader}>Read wishlists</button>}
+          </div>
+        )}
+        <section className="panel" hidden={!showPanel}>
+          {view && <button type="button" className="mini" onClick={() => setOpen(false)}>Hide panel</button>}
+          {missing ? (
+            <><h1>Room unavailable</h1><p>{missing}</p><Link className="btn" href="/">Back to the start</Link></>
+          ) : !view ? (
+            <h1>Opening the door…</h1>
+          ) : !me ? (
+            <><h1>Join {view.name}</h1><JoinPanel code={code} onJoined={(t, v) => { token.current = t; saveToken(code, t); applyView(v); }} /></>
+          ) : manage && me.isHost ? (
+            <HostPanel code={code} link={link} view={view} token={token.current} onView={applyView} onClose={() => setManage(false)} />
+          ) : (
+            <>
+              <h1>My wishlist</h1>
+              <button className="btn" type="button" onClick={openReader}>Read wishlists</button>
+              <WishlistEditor key={me.id} code={code} token={token.current} saved={view.guests.find((g) => g.id === me.id)?.wishes ?? []}
+                draft={draft} setDraft={setDraft} onView={applyView} />
+              <SharePanel link={link} code={code} roomName={view.name} />
+              <div className="btns foot">
+                {me.isHost && <button className="btn ghost" type="button" onClick={() => setManage(true)}>Manage guests</button>}
+                <button className="btn ghost" type="button" onClick={switchPerson}>Not {me.name}? Switch person</button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

@@ -1,4 +1,4 @@
-import type { RoomView } from './types';
+import type { RoomView, Wish } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -26,11 +26,11 @@ async function call<T>(path: string, init: { method?: string; body?: unknown; to
 export type Identity = { name: string; pin: string; sweater: number };
 
 export const api = {
-  create: (body: Identity & { roomName: string; exchangeDate: string; budget: string }) =>
+  create: (body: Identity & { roomName: string }) =>
     call<{ token: string; view: RoomView }>('/api/rooms', { method: 'POST', body }),
   view: (code: string, token: string | null) => call<{ view: RoomView }>(`/api/rooms/${code}`, { token }),
   join: (code: string, body: Identity) => call<{ token: string; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', body: { type: 'join', ...body } }),
-  act: (code: string, token: string | null, body: { type: 'lock' | 'unlock' | 'remove' | 'resetPin' | 'pick' | 'setWish'; guestId?: string; forGuestId?: string; wish?: string }) =>
+  act: (code: string, token: string | null, body: { type: 'remove' | 'resetPin' | 'setWishes'; guestId?: string; wishes?: Wish[] }) =>
     call<{ view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', token, body }),
 };
 
