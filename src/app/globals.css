@@ -1508,4 +1508,174 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
   }
 }
 
+/* ---------- Top-Left Translucent Lobby Users List ---------- */
+.lobby-users {
+  position: fixed;
+  top: calc(60px + env(safe-area-inset-top, 0px));
+  left: var(--gutter-l);
+  z-index: 14;
+  width: 210px;
+  max-height: 290px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: rgba(22, 12, 18, .38);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 243, 220, .14);
+  color: var(--cream);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+  overflow: hidden;
+  transition: background .18s ease, border-color .18s ease;
+}
+.lobby-users:hover {
+  background: rgba(22, 12, 18, .56);
+  border-color: rgba(255, 243, 220, .24);
+}
+.lobby-users.collapsed {
+  width: auto;
+}
+@media (max-width: 520px) {
+  .lobby-users {
+    width: 170px;
+    max-height: 210px;
+  }
+}
+
+.lobby-users-head {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 243, 220, .1);
+}
+.lobby-users.collapsed .lobby-users-head {
+  border-bottom: 0;
+}
+.lobby-users-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 7px 11px;
+  color: rgba(255, 243, 220, .9);
+  font: 700 12.5px var(--body);
+  cursor: pointer;
+}
+.lobby-chevron {
+  font-size: 11px;
+  opacity: .75;
+}
+
+.lobby-users-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lobby-user-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 5px 8px;
+  color: rgba(255, 243, 220, .88);
+  font: 600 12.5px var(--body);
+  text-align: left;
+  cursor: pointer;
+  transition: background .14s ease;
+}
+.lobby-user-row:hover {
+  background: rgba(255, 243, 220, .12);
+}
+.lobby-user-row.me {
+  color: var(--gold);
+  font-weight: 700;
+}
+.lobby-user-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, .3);
+}
+.lobby-user-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lobby-host-tag {
+  font-size: 10px;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.lobby-wish-count {
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(242, 193, 78, .22);
+  color: var(--gold);
+  font-size: 10.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.lobby-users-foot {
+  padding: 4px 8px 6px;
+  border-top: 1px solid rgba(255, 243, 220, .08);
+  display: flex;
+  justify-content: flex-end;
+}
+.lobby-leave-btn {
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(194, 40, 58, .24);
+  color: rgba(255, 243, 220, .92);
+  padding: 5px 8px;
+  font: 700 11.5px var(--body);
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.lobby-leave-btn:hover {
+  background: rgba(194, 40, 58, .55);
+}
+
+/* ---------- Leave Room Confirmation Modal ---------- */
+.leave-dialog {
+  width: min(390px, 100%);
+  border-radius: 22px;
+  padding: 24px 22px 20px;
+  text-align: center;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image: radial-gradient(rgba(140, 96, 48, .07) 1px, transparent 1.2px), linear-gradient(var(--paper), var(--cream));
+  background-size: 6px 6px, auto;
+  outline: 1.5px dashed rgba(185, 138, 31, .55);
+  outline-offset: -7px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .72);
+  animation: wish-pop .24s cubic-bezier(.2, .9, .3, 1.05) both;
+}
+.leave-dialog h2 {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 24px;
+  color: var(--berry-deep);
+}
+.leave-dialog p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--ink-soft);
+}
+
 

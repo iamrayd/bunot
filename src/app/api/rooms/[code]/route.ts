@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { addMessage, findByToken, joinOrLogin, publicView, removeGuest, resetPin, RoomError, setWishlist } from '@/lib/room';
+import { addMessage, findByToken, joinOrLogin, leaveRoom, publicView, removeGuest, resetPin, RoomError, setWishlist } from '@/lib/room';
 import { getRoom, mutate } from '@/lib/store';
 import { bearer, fail } from '@/lib/respond';
 import type { Room } from '@/lib/types';
@@ -42,6 +42,7 @@ export async function POST(req: Request, { params }: Ctx) {
       case 'resetPin': { const { room } = await run((r, id) => resetPin(r, id, body.guestId)); return NextResponse.json({ view: publicView(room, meId) }); }
       case 'setWishlist': { const { room } = await run((r, id) => setWishlist(r, id, body.items, Date.now())); return NextResponse.json({ view: publicView(room, meId) }); }
       case 'chat': { const { room } = await run((r, id) => addMessage(r, id, body.text, Date.now())); return NextResponse.json({ view: publicView(room, meId) }); }
+      case 'leave': { const { room } = await run((r, id) => leaveRoom(r, id)); return NextResponse.json({ view: publicView(room, null) }); }
       default: throw new RoomError(400, 'Unknown action.');
     }
   } catch (e) {

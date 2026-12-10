@@ -179,6 +179,17 @@ export function resetPin(room: Room, actorId: string, guestId: unknown): Outcome
   return { room, result: null };
 }
 
+/** Allows a signed-in guest to leave the room. Transfers host if the host leaves while others remain. */
+export function leaveRoom(room: Room, actorId: string): Outcome<null> {
+  const g = requireGuest(room, actorId);
+  const remaining = room.guests.filter((x) => x.id !== g.id);
+  if (g.id === room.hostId && remaining.length > 0) {
+    room.hostId = remaining[0].id;
+  }
+  room.guests = remaining;
+  return { room, result: null };
+}
+
 /** A signed-in guest replaces their structured wishlist items posted to the room wall. */
 export function setWishlist(room: Room, actorId: string, rawItems: unknown, now = Date.now()): Outcome<WishItem[]> {
   const g = requireGuest(room, actorId);

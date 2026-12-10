@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMessage, createRoom, findByToken, joinOrLogin, normalizeItems, publicView, removeGuest, resetPin, RoomError, setWishlist } from './room';
+import { addMessage, createRoom, findByToken, joinOrLogin, leaveRoom, normalizeItems, publicView, removeGuest, resetPin, RoomError, setWishlist } from './room';
 import { MAX_WISH_ITEMS, type Room } from './types';
 import { sanitizeHttpUrl } from './url';
 
@@ -126,5 +126,14 @@ describe('host controls & chat', () => {
     expect(view.messages).toHaveLength(60);
     expect(view.messages[0].text).toBe('Message 5');
     expect(view.messages[59].text).toBe('Message 64');
+  });
+
+  it('removes a guest on leave and transfers host if the host leaves', () => {
+    const { room } = roomWith(['Aira', 'Bea', 'Carla']);
+    leaveRoom(room, idOf(room, 'Carla'));
+    expect(room.guests.map((g) => g.name)).toEqual(['Aira', 'Bea']);
+    leaveRoom(room, room.hostId);
+    expect(room.guests.map((g) => g.name)).toEqual(['Bea']);
+    expect(room.hostId).toBe(idOf(room, 'Bea'));
   });
 });

@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChatPanel from '@/components/ChatPanel';
 import HostPanel from '@/components/HostPanel';
 import JoinPanel from '@/components/JoinPanel';
+import LobbyUsersList from '@/components/LobbyUsersList';
 import MusicPlayer from '@/components/MusicPlayer';
 import SantaModal from '@/components/SantaModal';
 import SceneCanvas from '@/components/SceneCanvas';
@@ -42,6 +44,7 @@ function isTypingElement(el: Element | null): boolean {
 }
 
 export default function RoomClient({ code }: { code: string }) {
+  const router = useRouter();
   const [scene, setScene] = useState<RoomScene | null>(null);
   const [view, setView] = useState<RoomView | null>(null);
   const [missing, setMissing] = useState<{ title: string; text: string } | null>(null);
@@ -50,6 +53,9 @@ export default function RoomClient({ code }: { code: string }) {
   const [wallOpen, setWallOpen] = useState(false);
   const [focusGuestId, setFocusGuestId] = useState<string | null>(null);
   const [santaOpen, setSantaOpen] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState('');
   const [panelOpen, setPanelOpen] = useState(false);
   const [desktopMinimized, setDesktopMinimized] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
@@ -261,12 +267,12 @@ export default function RoomClient({ code }: { code: string }) {
 
   // Clear movement input when any overlay opens
   useEffect(() => {
-    if (wallOpen || santaOpen) {
+    if (wallOpen || santaOpen || leaveConfirmOpen) {
       keysHeld.current.clear();
       joystickVec.current = { dx: 0, dz: 0 };
       scene?.setMoveInput(0, 0);
     }
-  }, [wallOpen, santaOpen, scene]);
+  }, [wallOpen, santaOpen, leaveConfirmOpen, scene]);
 
   // Throttled broadcast of signed-in player's walked position (ephemeral, zero DB writes)
   const me = view?.me ?? null;
@@ -330,7 +336,24 @@ export default function RoomClient({ code }: { code: string }) {
     syncMoveVector();
   }
 
-  const hideJoystick = wallOpen || santaOpen || chatOpen || panelOpen || !!missing || !view;
+  async function confirmLeaveRoom() {
+    if (leaving) return;
+    setLeaving(true);
+    setLeaveError('');
+    try {
+      if (token.current) {
+        await api.act(code, token.current, { type: 'leave' });
+      }
+      clearToken(code);
+      token.current = null;
+      router.push('/');
+    } catch (e) {
+      setLeaveError((e as Error).message || 'Could not leave room.');
+      setLeaving(false);
+    }
+  }
+
+  const hideJoystick = wallOpen || santaOpen || leaveConfirmOpen || chatOpen || panelOpen || !!missing || !view;
   const hasWishlist = !!me && me.items.length > 0;
 
   return (
@@ -355,6 +378,19 @@ export default function RoomClient({ code }: { code: string }) {
         <SoundToggle />
         <MusicPlayer />
       </header>
+
+      {/* Top-Left Translucent Lobby Users List */}
+      {view && !missing && (
+        <LobbyUsersList
+          guests={view.guests}
+          myId={me?.id ?? null}
+          onSelectGuest={(id) => openWall(id)}
+          onRequestLeave={() => {
+            setLeaveError('');
+            setLeaveConfirmOpen(true);
+          }}
+        />
+      )}
 
       {/* Proximity hint when walking near Santa or the 3D Blackboard */}
       {view && !wallOpen && !santaOpen && nearSanta ? (
@@ -464,6 +500,7 @@ export default function RoomClient({ code }: { code: string }) {
               </button>
               {me.isHost && <button className="btn ghost" type="button" onClick={() => setHostOpen(true)}>Manage room</button>}
               <button className="btn ghost" type="button" onClick={() => setSwitching(true)}>Switch person</button>
+              <button className="btn ghost" type="button" onClick={() => { setLeaveError(''); setLeaveConfirmOpen(true); }}>Leave room</button>
             </div>
             {showShare && (
               <div style={{ marginTop: 10 }}>
@@ -532,6 +569,49 @@ export default function RoomClient({ code }: { code: string }) {
           onEditMine={openSanta}
           onOpenJoin={openSanta}
         />
+      )}
+
+      {/* Leave Room Confirmation Modal */}
+      {leaveConfirmOpen && (
+        <div
+          className="wall-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Leave room confirmation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !leaving) setLeaveConfirmOpen(false);
+          }}
+        >
+          <div className="leave-dialog">
+            <h2>Are you sure you want to leave?</h2>
+            <p>
+              {me
+                ? me.isHost && total > 1
+                  ? 'You will leave this room, your wishlist will be removed from the blackboard, and host controls will pass to the next guest.'
+                  : 'You will be removed from this room and your wishlist will be taken down from the blackboard.'
+                : 'You will return to the Bunot home screen.'}
+            </p>
+            <p className="error" role="alert">{leaveError}</p>
+            <div className="btns" style={{ justifyContent: 'center', marginTop: 14 }}>
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={leaving}
+                onClick={() => setLeaveConfirmOpen(false)}
+              >
+                Stay in room
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={leaving}
+                onClick={confirmLeaveRoom}
+              >
+                {leaving ? 'Leaving…' : 'Yes, leave'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );
