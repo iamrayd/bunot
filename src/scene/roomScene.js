@@ -130,6 +130,8 @@ export function createRoomScene({
   onSelectGuest,
   onOpenWall,
   onNearWallChange,
+  onTalkToSanta,
+  onNearSantaChange,
 }) {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let renderer;
@@ -801,6 +803,7 @@ export function createRoomScene({
 
   /* ---------- Santa in cozy leather armchair (NO secret-santa draw jar) ---------- */
   const santaRoot = group(scene, -4.6, 0, -3.3);
+  santaRoot.userData.isSanta = true;
   santaRoot.rotation.y = 0.42;
   const leather = M(0x6e3a22, { roughness: 0.68 });
   add(santaRoot, box(1.65, 0.52, 1.38), leather, 0, 0.42, 0);
@@ -1134,6 +1137,7 @@ export function createRoomScene({
   let moveDx = 0;
   let moveDz = 0;
   let wasNearWall = false;
+  let wasNearSanta = false;
 
   const GEO = {
     leg: cyl(0.068, 0.058, 0.28, 8),
@@ -1567,6 +1571,9 @@ export function createRoomScene({
       if (cur.userData && cur.userData.isBlackboard) {
         return { kind: 'board' };
       }
+      if (cur.userData && cur.userData.isSanta) {
+        return { kind: 'santa' };
+      }
       cur = cur.parent;
     }
     return null;
@@ -1579,7 +1586,7 @@ export function createRoomScene({
     ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(ndc, camera);
     const targets = guests.map((g) => g.root);
-    targets.push(boardGroup);
+    targets.push(boardGroup, santaRoot);
     const hits = raycaster.intersectObjects(targets, true);
     for (let i = 0; i < hits.length; i++) {
       const hit = hits[i];
@@ -1594,7 +1601,7 @@ export function createRoomScene({
     px = (e.clientX / root.clientWidth) * 2 - 1;
     py = (e.clientY / root.clientHeight) * 2 - 1;
     const res = raycastAt(e.clientX, e.clientY);
-    const clickable = !!(res && (res.target.kind === 'board' || (res.target.kind === 'guest' && !res.target.isVisitor)));
+    const clickable = !!(res && (res.target.kind === 'board' || res.target.kind === 'santa' || (res.target.kind === 'guest' && !res.target.isVisitor)));
     canvas.style.cursor = clickable ? 'pointer' : '';
   };
 
@@ -1614,6 +1621,8 @@ export function createRoomScene({
     const { target, hit } = res;
     if (target.kind === 'guest') {
       if (!target.isVisitor && onSelectGuest) onSelectGuest(target.guestId);
+    } else if (target.kind === 'santa') {
+      if (onTalkToSanta) onTalkToSanta();
     } else if (target.kind === 'board') {
       if (hit.object === boardMesh && hit.uv && onOpenWall) {
         const uX = hit.uv.x * WALL_TEX_W;
@@ -1730,13 +1739,19 @@ export function createRoomScene({
       lastLocalPose = { x: local.pos.x, z: local.pos.z, face: local.face };
     }
 
-    // Proximity trigger for the Christmas Wish Wall
+    // Proximity triggers for the Christmas Wish Wall & Santa
     const nearWall = !!local && Math.abs(local.pos.x) < 3.4 && local.pos.z < -1.8;
     if (nearWall !== wasNearWall) {
       wasNearWall = nearWall;
       if (onNearWallChange) onNearWallChange(nearWall);
     }
     boardLight.intensity = nearWall ? 1.85 : 1.45;
+
+    const nearSanta = !!local && Math.hypot(local.pos.x - (-4.6), local.pos.z - (-3.3)) < 3.0;
+    if (nearSanta !== wasNearSanta) {
+      wasNearSanta = nearSanta;
+      if (onNearSantaChange) onNearSantaChange(nearSanta);
+    }
 
     // Update all guests (walk animation, articulation, label placement)
     const kf = 1 - Math.exp(-dt * 8);

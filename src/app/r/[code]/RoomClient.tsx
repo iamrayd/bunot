@@ -5,12 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChatPanel from '@/components/ChatPanel';
 import HostPanel from '@/components/HostPanel';
 import JoinPanel from '@/components/JoinPanel';
-import MobileDPad from '@/components/MobileDPad';
 import MusicPlayer from '@/components/MusicPlayer';
-import MyWishlistDrawer from '@/components/MyWishlistDrawer';
+import SantaModal from '@/components/SantaModal';
 import SceneCanvas from '@/components/SceneCanvas';
 import SharePanel from '@/components/SharePanel';
 import SoundToggle from '@/components/SoundToggle';
+import TouchJoystick from '@/components/TouchJoystick';
 import WishlistWallModal from '@/components/WishlistWallModal';
 import { api, ApiError, clearToken, copyText, loadToken, saveToken } from '@/lib/client';
 import { play } from '@/lib/sound';
@@ -20,7 +20,7 @@ import type { RoomScene } from '@/scene/roomScene';
 const POLL_MS = 4000;
 const POS_EMIT_MS = 100;
 
-/** "Christmas in 12 days, on Dec 25" from a yyyy-mm-dd date. Empty when missing or invalid. */
+/** "Gathering in 12 days, on Dec 25" from a yyyy-mm-dd date. Empty when missing or invalid. */
 function dateLine(iso: string) {
   const day = new Date(iso + 'T00:00:00');
   if (!iso || Number.isNaN(day.getTime())) return '';
@@ -49,6 +49,7 @@ export default function RoomClient({ code }: { code: string }) {
 
   const [wallOpen, setWallOpen] = useState(false);
   const [focusGuestId, setFocusGuestId] = useState<string | null>(null);
+  const [santaOpen, setSantaOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [desktopMinimized, setDesktopMinimized] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
@@ -56,6 +57,7 @@ export default function RoomClient({ code }: { code: string }) {
   const [showShare, setShowShare] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [nearWall, setNearWall] = useState(false);
+  const [nearSanta, setNearSanta] = useState(false);
 
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
@@ -65,7 +67,7 @@ export default function RoomClient({ code }: { code: string }) {
   const fails = useRef(0);
   const seat = useRef(0);
   const keysHeld = useRef<Set<string>>(new Set());
-  const dpadVec = useRef<{ dx: number; dz: number }>({ dx: 0, dz: 0 });
+  const joystickVec = useRef<{ dx: number; dz: number }>({ dx: 0, dz: 0 });
   const channelRef = useRef<{ send: (msg: unknown) => Promise<unknown> } | null>(null);
   const lastEmitRef = useRef<{ t: number; x: number; z: number; face: number }>({ t: 0, x: 0, z: 0, face: 0 });
 
@@ -158,7 +160,7 @@ export default function RoomClient({ code }: { code: string }) {
           play.sit();
         } else if (was.items.length !== g.items.length || JSON.stringify(was.items) !== JSON.stringify(g.items)) {
           scene.burst(g.id);
-          scene.say(`${g.name} updated their wishlist!`, 2.2);
+          scene.say(`${g.name} pinned a wishlist!`, 2.2);
           play.reveal();
         }
       }
@@ -178,6 +180,7 @@ export default function RoomClient({ code }: { code: string }) {
   }, [copied]);
 
   const openWall = useCallback((guestId?: string) => {
+    setSantaOpen(false);
     setFocusGuestId(guestId ?? null);
     setWallOpen(true);
   }, []);
@@ -187,10 +190,15 @@ export default function RoomClient({ code }: { code: string }) {
     setFocusGuestId(null);
   }, []);
 
+  const openSanta = useCallback(() => {
+    setWallOpen(false);
+    setSantaOpen(true);
+  }, []);
+
   const syncMoveVector = useCallback(() => {
     if (!scene) return;
-    let dx = dpadVec.current.dx;
-    let dz = dpadVec.current.dz;
+    let dx = joystickVec.current.dx;
+    let dz = joystickVec.current.dz;
     const k = keysHeld.current;
     if (k.has('a') || k.has('arrowleft')) dx -= 1;
     if (k.has('d') || k.has('arrowright')) dx += 1;
@@ -199,7 +207,7 @@ export default function RoomClient({ code }: { code: string }) {
     scene.setMoveInput(dx, dz);
   }, [scene]);
 
-  // Desktop WASD / Arrow walking + 'E' to open blackboard
+  // Desktop WASD / Arrow walking + 'E' to talk to Santa or open Blackboard
   useEffect(() => {
     function clearKeys() {
       if (keysHeld.current.size > 0) {
@@ -209,13 +217,20 @@ export default function RoomClient({ code }: { code: string }) {
     }
     function onKeyDown(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (wallOpen) return;
+      if (wallOpen || santaOpen) return;
       if (isTypingElement(document.activeElement)) return;
       const key = e.key.toLowerCase();
-      if (key === 'e' && nearWall && viewRef.current) {
-        e.preventDefault();
-        openWall();
-        return;
+      if (key === 'e' && viewRef.current) {
+        if (nearSanta) {
+          e.preventDefault();
+          openSanta();
+          return;
+        }
+        if (nearWall) {
+          e.preventDefault();
+          openWall();
+          return;
+        }
       }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
         if (key.startsWith('arrow')) e.preventDefault();
@@ -242,16 +257,16 @@ export default function RoomClient({ code }: { code: string }) {
       window.removeEventListener('blur', clearKeys);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [syncMoveVector, wallOpen, nearWall, openWall]);
+  }, [syncMoveVector, wallOpen, santaOpen, nearWall, nearSanta, openWall, openSanta]);
 
-  // Clear movement input if modal opens
+  // Clear movement input when any overlay opens
   useEffect(() => {
-    if (wallOpen) {
+    if (wallOpen || santaOpen) {
       keysHeld.current.clear();
-      dpadVec.current = { dx: 0, dz: 0 };
+      joystickVec.current = { dx: 0, dz: 0 };
       scene?.setMoveInput(0, 0);
     }
-  }, [wallOpen, scene]);
+  }, [wallOpen, santaOpen, scene]);
 
   // Throttled broadcast of signed-in player's walked position (ephemeral, zero DB writes)
   const me = view?.me ?? null;
@@ -308,12 +323,13 @@ export default function RoomClient({ code }: { code: string }) {
     refresh();
   }
 
-  function onDpadMove(dx: number, dz: number) {
-    dpadVec.current = { dx, dz };
+  function onJoystickMove(dx: number, dz: number) {
+    joystickVec.current = { dx, dz };
     syncMoveVector();
   }
 
-  const hideDpad = wallOpen || chatOpen || panelOpen || !!missing || !view;
+  const hideJoystick = wallOpen || santaOpen || chatOpen || panelOpen || !!missing || !view;
+  const hasWishlist = !!me && me.items.length > 0;
 
   return (
     <main className="app room-app">
@@ -322,6 +338,8 @@ export default function RoomClient({ code }: { code: string }) {
         onSelectGuest={(id) => openWall(id)}
         onOpenWall={(id) => openWall(id)}
         onNearWallChange={setNearWall}
+        onTalkToSanta={openSanta}
+        onNearSantaChange={setNearSanta}
       />
 
       <header className="top">
@@ -336,33 +354,36 @@ export default function RoomClient({ code }: { code: string }) {
         <MusicPlayer />
       </header>
 
-      {/* Proximity hint when walking near the 3D Blackboard */}
-      {view && nearWall && !wallOpen && (
-        <button
-          type="button"
-          className="near-wall-pill"
-          onClick={() => openWall()}
-        >
-          📌 At the Blackboard — Press <kbd>E</kbd> or tap to browse wishlists
+      {/* Proximity hint when walking near Santa or the 3D Blackboard */}
+      {view && !wallOpen && !santaOpen && nearSanta ? (
+        <button type="button" className="near-wall-pill" onClick={openSanta}>
+          🎅 Near Santa — Press <kbd>E</kbd> or tap to talk
         </button>
-      )}
+      ) : view && !wallOpen && !santaOpen && nearWall ? (
+        <button type="button" className="near-wall-pill" onClick={() => openWall()}>
+          📌 At the Blackboard — Press <kbd>E</kbd> or tap to view wishlists
+        </button>
+      ) : null}
 
       {/* Desktop minimized restore pill */}
       {view && desktopMinimized && !missing && (
         <div className="desktop-mini-bar">
           <button type="button" className="btn big" onClick={() => openWall()}>
-            📌 Open Wish Blackboard ({postedCount})
+            📌 View Blackboard ({postedCount})
+          </button>
+          <button type="button" className="btn" onClick={openSanta}>
+            🎅 {me ? (hasWishlist ? 'Change my wishlist' : 'Make a wishlist') : 'Talk to Santa'}
           </button>
           <button type="button" className="chip" onClick={() => setDesktopMinimized(false)}>
-            {me ? `✏️ ${me.name}'s Wishlist` : '✨ Join / Post Wishlist'}
+            Room panel
           </button>
         </div>
       )}
 
-      {/* Main Side / Modal Panel: always visible on Desktop unless minimized; opens on demand on Mobile */}
+      {/* Main Side / Modal Panel: visible on Desktop unless minimized; opens on demand on Mobile/Tablet */}
       <section
         className={'panel' + (panelOpen || !!missing || !view ? ' mobile-open' : '') + (desktopMinimized && !missing ? ' desktop-hidden' : '')}
-        aria-label="Room controls and wishlist"
+        aria-label="Room controls"
       >
         {missing ? (
           <>
@@ -383,10 +404,10 @@ export default function RoomClient({ code }: { code: string }) {
             </div>
             <div className="wall-cta-box">
               <button type="button" className="btn big" style={{ width: '100%' }} onClick={() => openWall()}>
-                📌 Open Wish Blackboard ({postedCount})
+                📌 View Blackboard ({postedCount})
               </button>
               <p className="hint" style={{ textAlign: 'center' }}>
-                Walk around with <strong>WASD</strong> or click anyone in the room to read their wishes!
+                Walk up to <strong>Santa</strong> to share your wishlist, or check the <strong>Blackboard</strong> to browse everyone&apos;s wishes!
               </p>
             </div>
             <hr className="panel-sep" />
@@ -397,7 +418,7 @@ export default function RoomClient({ code }: { code: string }) {
         ) : switching ? (
           <>
             <h1>Switch person?</h1>
-            <p>This phone leaves {me.name}&apos;s seat so someone else can sign in. {me.name}&apos;s wishlist stays on the blackboard.</p>
+            <p>This device leaves {me.name}&apos;s seat so someone else can sign in. {me.name}&apos;s wishlist stays on the blackboard.</p>
             <div className="btns">
               <button className="btn" type="button" onClick={switchPerson}>Switch person</button>
               <button className="btn ghost" type="button" onClick={() => setSwitching(false)}>Stay as {me.name}</button>
@@ -415,29 +436,25 @@ export default function RoomClient({ code }: { code: string }) {
             <h1>{view.name}</h1>
             {details.length > 0 && <ul className="details" style={{ marginTop: 4 }}>{details.map((d) => <li key={d}>{d}</li>)}</ul>}
 
-            <button
-              type="button"
-              className="btn big"
-              style={{ width: '100%', marginTop: 10 }}
-              onClick={() => openWall()}
-            >
-              📌 View Wish Blackboard ({postedCount})
-            </button>
-            <p className="hint" style={{ textAlign: 'center', marginBottom: 8 }}>
-              Walk with <strong>WASD</strong> or click any figure/note in the lodge.
+            <div className="btns" style={{ flexDirection: 'column', marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn big"
+                onClick={openSanta}
+              >
+                🎅 {hasWishlist ? `Change my wishlist (${me.items.length})` : 'Make a wishlist'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => openWall()}
+              >
+                📌 View Blackboard ({postedCount})
+              </button>
+            </div>
+            <p className="hint" style={{ textAlign: 'center', marginTop: 8 }}>
+              Walk with <strong>WASD</strong> and talk to <strong>Santa</strong> by the fireplace, or click any figure/card in the lodge.
             </p>
-
-            <MyWishlistDrawer
-              key={me.id}
-              code={code}
-              token={token.current}
-              items={me.items}
-              onView={applyView}
-              onSaved={() => {
-                scene?.burst(me.id);
-                scene?.say(`${me.name} pinned a wish!`, 2.2);
-              }}
-            />
 
             <div className="btns foot">
               <button className="btn ghost" type="button" onClick={() => setShowShare((s) => !s)}>
@@ -455,14 +472,17 @@ export default function RoomClient({ code }: { code: string }) {
         )}
       </section>
 
-      {/* Mobile Bottom-Center Quick Action Pills (when drawer is closed) */}
-      {view && !missing && !panelOpen && !wallOpen && (
+      {/* Mobile / Tablet Bottom-Center Quick Action Pills */}
+      {view && !missing && !panelOpen && !wallOpen && !santaOpen && (
         <div className="mobile-action-pills">
           <button type="button" className="mobile-pill gold" onClick={() => openWall()}>
-            📌 Wall ({postedCount})
+            📌 Blackboard ({postedCount})
           </button>
-          <button type="button" className="mobile-pill berry" onClick={() => setPanelOpen(true)}>
-            {me ? `✏️ My List (${me.items.length})` : '✨ Post / Join'}
+          <button type="button" className="mobile-pill berry" onClick={openSanta}>
+            🎅 {me ? (hasWishlist ? 'Change List' : 'Make List') : 'Santa'}
+          </button>
+          <button type="button" className="mobile-pill dark" onClick={() => setPanelOpen(true)} aria-label="Room menu">
+            ☰
           </button>
         </div>
       )}
@@ -479,24 +499,36 @@ export default function RoomClient({ code }: { code: string }) {
         />
       )}
 
-      {/* Mobile Touch Walking Pad (Lower-Right) */}
-      <MobileDPad onMove={onDpadMove} hidden={hideDpad} />
+      {/* Mobile / Tablet Virtual Analog Joystick (Lower-Right) */}
+      <TouchJoystick onMove={onJoystickMove} hidden={hideJoystick} />
 
-      {/* Full-Screen Blackboard Wishlist Wall Modal */}
+      {/* Santa Interaction Modal (Make or Change Wishlist) */}
+      {santaOpen && view && (
+        <SantaModal
+          code={code}
+          token={token.current}
+          view={view}
+          onJoined={seated}
+          onView={applyView}
+          onSaved={() => {
+            if (view.me) scene?.burst(view.me.id);
+            scene?.say(`${view.me?.name ?? 'Guest'} told Santa a wish!`, 2.4);
+            play.reveal();
+          }}
+          onOpenBlackboard={() => openWall()}
+          onClose={() => setSantaOpen(false)}
+        />
+      )}
+
+      {/* Full-Screen Blackboard Wishlist Wall Modal (Viewing Everyone's Wishlists) */}
       {wallOpen && view && (
         <WishlistWallModal
           view={view}
           focusGuestId={focusGuestId}
           onSelectGuest={(id) => setFocusGuestId(id)}
           onClose={closeWall}
-          onEditMine={() => {
-            setDesktopMinimized(false);
-            setPanelOpen(true);
-          }}
-          onOpenJoin={() => {
-            setDesktopMinimized(false);
-            setPanelOpen(true);
-          }}
+          onEditMine={openSanta}
+          onOpenJoin={openSanta}
         />
       )}
     </main>

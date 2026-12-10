@@ -8,17 +8,19 @@ type Props = {
   onSelectGuest?: (guestId: string) => void;
   onOpenWall?: (focusGuestId?: string) => void;
   onNearWallChange?: (near: boolean) => void;
+  onTalkToSanta?: () => void;
+  onNearSantaChange?: (near: boolean) => void;
 };
 
 /** Mounts the 3D walkable lodge behind the UI. Must sit inside a positioned, sized parent (.app). */
-export default function SceneCanvas({ onReady, onSelectGuest, onOpenWall, onNearWallChange }: Props) {
+export default function SceneCanvas({ onReady, onSelectGuest, onOpenWall, onNearWallChange, onTalkToSanta, onNearSantaChange }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
 
-  const cbRef = useRef({ onSelectGuest, onOpenWall, onNearWallChange });
-  cbRef.current = { onSelectGuest, onOpenWall, onNearWallChange };
+  const cbRef = useRef({ onSelectGuest, onOpenWall, onNearWallChange, onTalkToSanta, onNearSantaChange });
+  cbRef.current = { onSelectGuest, onOpenWall, onNearWallChange, onTalkToSanta, onNearSantaChange };
 
   useEffect(() => {
     const c = canvas.current!;
@@ -43,6 +45,8 @@ export default function SceneCanvas({ onReady, onSelectGuest, onOpenWall, onNear
       onSelectGuest: (id) => cbRef.current.onSelectGuest?.(id),
       onOpenWall: (id) => cbRef.current.onOpenWall?.(id),
       onNearWallChange: (near) => cbRef.current.onNearWallChange?.(near),
+      onTalkToSanta: () => cbRef.current.onTalkToSanta?.(),
+      onNearSantaChange: (near) => cbRef.current.onNearSantaChange?.(near),
     });
     if (!scene) { setFailed(true); return; }
     const ro = new ResizeObserver(() => scene.refit());

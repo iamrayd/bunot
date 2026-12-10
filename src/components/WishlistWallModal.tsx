@@ -108,15 +108,9 @@ export default function WishlistWallModal({
           </div>
 
           <div className="bb-actions-right">
-            {view.me ? (
-              <button type="button" className="bb-btn accent" onClick={() => { onClose(); onEditMine(); }}>
-                ✏️ Edit mine
-              </button>
-            ) : (
-              <button type="button" className="bb-btn accent" onClick={() => { onClose(); onOpenJoin(); }}>
-                ✨ Post yours
-              </button>
-            )}
+            <button type="button" className="bb-btn accent" onClick={() => { onClose(); view.me ? onEditMine() : onOpenJoin(); }}>
+              🎅 {view.me ? (view.me.items.length > 0 ? 'Change via Santa' : 'Make via Santa') : 'Tell Santa'}
+            </button>
             {focusedGuest && (
               <button type="button" className="bb-btn" onClick={onClose} aria-label="Close blackboard">
                 ✕

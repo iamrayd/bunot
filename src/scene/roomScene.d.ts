@@ -28,4 +28,6 @@ export function createRoomScene(els: {
   onSelectGuest?: (guestId: string) => void;
   onOpenWall?: (focusGuestId?: string) => void;
   onNearWallChange?: (near: boolean) => void;
+  onTalkToSanta?: () => void;
+  onNearSantaChange?: (near: boolean) => void;
 }): RoomScene | null;

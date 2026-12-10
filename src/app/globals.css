@@ -613,7 +613,7 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
 .desktop-only { display: inline-flex; }
 .mobile-only { display: none; }
 
-@media (max-width: 899px) {
+@media (max-width: 899px), (hover: none) and (pointer: coarse) {
   .desktop-only { display: none !important; }
   .mobile-only { display: inline-flex; }
   .room-app .panel {
@@ -624,9 +624,12 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
   .room-app .panel.mobile-open {
     display: flex;
   }
+  .desktop-mini-bar {
+    display: none !important;
+  }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
   .room-app .panel.desktop-hidden {
     display: none;
   }
@@ -722,7 +725,7 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
   display: flex;
   gap: 6px;
 }
-@media (min-width: 900px) {
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
   .mobile-action-pills {
     display: none;
   }
@@ -745,60 +748,149 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
   background: var(--berry);
   color: var(--cream);
 }
+.mobile-pill.dark {
+  background: rgba(22, 12, 18, .85);
+  color: var(--cream);
+  border: 1px solid rgba(255, 243, 220, .25);
+}
 
-/* Mobile Touch D-Pad (bottom-right) */
-.dpad {
+/* Mobile & Tablet/iPad Virtual Analog Joystick (bottom-right) */
+.joystick {
   position: fixed;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
   z-index: 18;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 243, 220, .26);
+  background: radial-gradient(circle, rgba(255, 243, 220, .08) 0%, rgba(22, 12, 18, .78) 72%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: grid;
-  grid-template-columns: repeat(3, 34px);
-  grid-template-rows: repeat(3, 34px);
-  gap: 4px;
+  place-items: center;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .52);
+  transition: border-color .15s ease;
 }
-@media (min-width: 900px) {
-  .dpad {
+.joystick.active {
+  border-color: var(--gold);
+}
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .joystick {
     display: none;
   }
 }
-.dpad-btn {
+.joystick-dir {
+  position: absolute;
+  font-size: 9px;
+  color: rgba(255, 243, 220, .38);
+  pointer-events: none;
+  line-height: 1;
+}
+.joystick-dir.n { top: 6px; left: 50%; transform: translateX(-50%); }
+.joystick-dir.s { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.joystick-dir.w { left: 7px; top: 50%; transform: translateY(-50%); }
+.joystick-dir.e { right: 7px; top: 50%; transform: translateY(-50%); }
+.joystick-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe69a 0%, var(--gold) 60%, var(--gold-deep) 100%);
+  border: 2px solid #fffaf0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .55);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* ---------- Santa Interaction Dialog ---------- */
+.santa-dialog {
+  width: min(500px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px;
+  padding: 18px 20px 22px;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image: radial-gradient(rgba(140, 96, 48, .07) 1px, transparent 1.2px), linear-gradient(var(--paper), var(--cream));
+  background-size: 6px 6px, auto;
+  outline: 1.5px dashed rgba(185, 138, 31, .55);
+  outline-offset: -7px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .72);
+  animation: wish-pop .26s cubic-bezier(.2, .9, .3, 1.05) both;
+}
+.santa-dialog-top {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 243, 220, .26);
-  border-radius: 10px;
-  background: rgba(22, 12, 18, .82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: var(--cream);
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.santa-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: rgba(194, 40, 58, .12);
+  color: var(--berry-deep);
   font-size: 13px;
   font-weight: 800;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
 }
-.dpad-btn:active {
-  background: var(--gold);
-  color: var(--ink);
-  border-color: var(--gold);
+.santa-menu {
+  text-align: center;
+  padding: 6px 4px;
 }
-.dpad-center {
+.santa-hero {
+  font-size: 52px;
+  line-height: 1.1;
+  margin-bottom: 6px;
+}
+.santa-menu h2 {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(24px, 6vw, 30px);
+  color: var(--berry-deep);
+}
+.santa-menu p {
+  margin: 0 0 18px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.santa-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.santa-listening {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: rgba(22, 12, 18, .45);
-  border: 1px solid rgba(255, 243, 220, .1);
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: .04em;
-  color: rgba(255, 243, 220, .45);
-  pointer-events: none;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: rgba(194, 40, 58, .08);
+  border: 1.5px dashed rgba(194, 40, 58, .28);
+}
+.santa-avatar {
+  font-size: 32px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.santa-listening strong {
+  display: block;
+  font-size: 15px;
+  color: var(--berry-deep);
+}
+.santa-listening p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
 }
 
 /* ---------- My Wishlist Editor inside Panel ---------- */
