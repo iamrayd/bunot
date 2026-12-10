@@ -1233,42 +1233,86 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
   color: var(--berry);
 }
 
-/* Single focused guest card inside the blackboard */
+/* Single focused guest pinned lined paper inside the blackboard */
+.bb-chalk-heading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .bb-single-wrap {
   flex: 1;
   overflow-y: auto;
   display: grid;
   place-items: center;
-  padding: 18px 4px;
+  padding: 26px 12px 18px;
 }
-.bb-single-card {
+.bb-notepad {
   position: relative;
-  width: min(460px, 100%);
-  padding: 28px 24px 24px;
-  border-radius: 20px;
-  background-color: var(--paper);
-  background-image: radial-gradient(rgba(140, 96, 48, .08) 1px, transparent 1.2px);
-  background-size: 6px 6px;
-  color: var(--ink);
-  outline: 1.5px dashed rgba(185, 138, 31, .5);
-  outline-offset: -8px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, .6);
+  width: min(500px, 100%);
+  padding: 34px 28px 26px;
+  background: linear-gradient(168deg, #fff5d6 0%, #fcebb9 100%);
+  color: #3a241b;
+  border-radius: 3px 3px 28px 3px / 3px 3px 24px 3px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, .58);
+  transform: rotate(-0.6deg);
+  z-index: 1;
 }
-.bb-single-head {
+/* Stacked paper sheet underneath */
+.bb-notepad::before {
+  content: "";
+  position: absolute;
+  inset: 4px -4px -5px 4px;
+  background: #edd69d;
+  border-radius: 3px;
+  transform: rotate(-1.5deg);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .45);
+  z-index: -1;
+}
+/* Curled bottom-right page corner */
+.bb-notepad::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  background: linear-gradient(135deg, #e5c682 0%, #cfa85f 52%, transparent 54%);
+  border-top-left-radius: 8px;
+  box-shadow: -3px -3px 6px rgba(58, 36, 27, .14);
+  pointer-events: none;
+}
+.bb-pushpin {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .35));
+}
+.bb-paper-doodle {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  pointer-events: none;
+  opacity: .9;
+}
+.bb-notepad-head {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  margin-bottom: 14px;
   padding-bottom: 10px;
-  border-bottom: 1.5px dashed var(--line);
+  padding-right: 48px;
+  border-bottom: 2px solid rgba(194, 134, 72, .35);
+  margin-bottom: 2px;
 }
-.bb-single-head h3 {
+.bb-notepad-head h3 {
   margin: 0;
   font-family: var(--display);
   font-weight: 400;
-  font-size: clamp(26px, 6vw, 34px);
-  color: var(--berry);
+  font-size: clamp(20px, 4.5vw, 25px);
+  color: var(--berry-deep);
   overflow-wrap: anywhere;
 }
 .bb-you-tag {
@@ -1278,66 +1322,68 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
   color: var(--ink);
   font-size: 11px;
   font-weight: 800;
+  flex-shrink: 0;
 }
-.bb-empty-single {
-  text-align: center;
-  padding: 14px 0;
-  color: var(--ink-soft);
-}
-.bb-wish-list {
+.bb-notepad-lines {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
-.bb-wish-item {
+.bb-notepad-line {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #fff;
-  border: 1.5px solid var(--line);
+  align-items: baseline;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 4px 6px;
+  border-bottom: 1.5px solid rgba(185, 138, 31, .32);
 }
-.bb-bullet {
-  color: var(--gold-deep);
-  font-size: 14px;
-  line-height: 1.4;
+.bb-coral-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #eb7f73;
   flex-shrink: 0;
+  transform: translateY(-1px);
 }
-.bb-wish-body {
+.bb-line-text {
   min-width: 0;
   flex: 1;
-}
-.bb-wish-title {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 18px;
-  line-height: 1.25;
-  color: var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
   overflow-wrap: anywhere;
 }
-.bb-wish-note {
-  margin-top: 2px;
-  font-size: 13.5px;
-  color: var(--ink-soft);
-  overflow-wrap: anywhere;
+.bb-line-title {
+  font-family: var(--body);
+  font-weight: 700;
+  font-size: 17px;
+  color: #3a241b;
+}
+.bb-line-note {
+  font-size: 14px;
+  font-weight: 600;
+  color: #7b5848;
+}
+.bb-notepad-empty-hint {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 14px;
+  font-style: italic;
+  color: #7b5848;
 }
 .bb-wish-link {
   display: inline-block;
-  margin-top: 5px;
-  padding: 2px 9px;
+  padding: 1px 8px;
   border-radius: 99px;
-  background: rgba(194, 40, 58, .1);
+  background: rgba(194, 40, 58, .12);
   color: var(--berry-deep);
   font-size: 12px;
   font-weight: 700;
   text-decoration: none;
 }
 .bb-wish-link:hover {
-  background: rgba(194, 40, 58, .18);
+  background: rgba(194, 40, 58, .22);
   text-decoration: underline;
 }
 .bb-budget-hint {

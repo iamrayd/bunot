@@ -103,8 +103,22 @@ export default function WishlistWallModal({
           </div>
 
           <div className="bb-title-wrap">
-            <span className="bb-eyebrow">{view.name}</span>
-            <h2>{focusedGuest ? `${focusedGuest.name}'s Wish List` : 'Christmas Wish Blackboard'}</h2>
+            <span className="bb-eyebrow">✦ {focusedGuest ? 'WISHLIST' : view.name} ✦</span>
+            <h2 className={focusedGuest ? 'bb-chalk-heading' : undefined}>
+              {focusedGuest ? (
+                <>
+                  <svg className="bb-chalk-rays" viewBox="0 0 28 24" width="22" height="19" fill="none" stroke="#f2c14e" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                    <path d="M24 5L14 2M24 12L10 12M24 19L15 22" />
+                  </svg>
+                  <span>{focusedGuest.name}&apos;s Wish List</span>
+                  <svg className="bb-chalk-heart" viewBox="0 0 26 24" width="22" height="20" fill="none" stroke="#eb737b" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M13 21s-9-5.6-9-11.5A5 5 0 0 1 13 6a5 5 0 0 1 9 3.5C22 15.4 13 21 13 21z" />
+                  </svg>
+                </>
+              ) : (
+                'Christmas Wish Blackboard'
+              )}
+            </h2>
           </div>
 
           <div className="bb-actions-right">
@@ -119,50 +133,72 @@ export default function WishlistWallModal({
           </div>
         </div>
 
-        {/* Focused Single-Guest Chalk Card View */}
+        {/* Focused Single-Guest Pinned Lined Paper View */}
         {focusedGuest ? (
           <div className="bb-single-wrap">
-            <div className="bb-single-card">
-              <div className="bb-pin" style={{ backgroundColor: sweaterHex(focusedGuest.sweater) }} aria-hidden="true" />
-              <div className="bb-single-head">
+            <div className="bb-notepad">
+              {/* Red pushpin at top-center */}
+              <svg className="bb-pushpin" viewBox="0 0 40 44" width="36" height="40" aria-hidden="true">
+                <ellipse cx="22" cy="39" rx="7" ry="2.5" fill="rgba(42,20,24,0.22)" />
+                <path d="M20 23 L20 38" stroke="#8a7f78" strokeWidth="3" strokeLinecap="round" />
+                <ellipse cx="20" cy="18" rx="11" ry="6" fill="#c9353c" />
+                <path d="M13 17 L15 7 L26 8 L27 17 Z" fill="#e0484e" />
+                <ellipse cx="20.5" cy="7" rx="8.5" ry="4.5" fill="#f06469" />
+                <ellipse cx="18" cy="6" rx="3.5" ry="1.5" fill="rgba(255,255,255,0.45)" />
+              </svg>
+
+              {/* Coral heart doodle on top-right of the paper */}
+              <svg className="bb-paper-doodle" viewBox="0 0 48 36" width="42" height="32" fill="none" stroke="#e97972" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M16 26s-10-6.5-10-13a5.5 5.5 0 0 1 10-3.2A5.5 5.5 0 0 1 26 13c0 6.5-10 13-10 13z" />
+                <path d="M33 9l7-4M35 16h9M33 23l7 4" />
+              </svg>
+
+              {/* Name written directly on the paper */}
+              <div className="bb-notepad-head">
                 <span className="bb-dot" style={{ backgroundColor: sweaterHex(focusedGuest.sweater) }} aria-hidden="true" />
-                <h3>{focusedGuest.name}</h3>
+                <h3>{focusedGuest.name}&apos;s Wish List</h3>
                 {view.me?.id === focusedGuest.id && <span className="bb-you-tag">You</span>}
               </div>
-              {focusedGuest.items.length === 0 ? (
-                <div className="bb-empty-single">
-                  <p>No wishes pinned yet — check back soon! 🎄</p>
-                  {view.me?.id === focusedGuest.id && (
-                    <button type="button" className="btn" onClick={() => { onClose(); onEditMine(); }}>
-                      Pin your first wish
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <ul className="bb-wish-list">
-                  {focusedGuest.items.map((item) => {
-                    const safeLink = sanitizeHttpUrl(item.link);
+
+              {/* Ruled lines with coral bullet dots */}
+              <ul className="bb-notepad-lines" aria-label={`${focusedGuest.name}'s wishlist items`}>
+                {Array.from({ length: Math.max(5, focusedGuest.items.length) }, (_, idx) => {
+                  const item = focusedGuest.items[idx];
+                  if (!item) {
                     return (
-                      <li key={item.id} className="bb-wish-item">
-                        <span className="bb-bullet" aria-hidden="true">✦</span>
-                        <div className="bb-wish-body">
-                          <div className="bb-wish-title">{item.title}</div>
-                          {item.note && <div className="bb-wish-note">{item.note}</div>}
-                          {safeLink.ok && safeLink.value && (
-                            <a
-                              className="bb-wish-link"
-                              href={safeLink.value}
-                              target="_blank"
-                              rel="noopener noreferrer nofollow"
-                            >
-                              View link ↗
-                            </a>
-                          )}
-                        </div>
+                      <li key={`empty-${idx}`} className="bb-notepad-line empty" aria-hidden="true">
+                        <span className="bb-coral-dot" />
+                        <span className="bb-line-text" />
                       </li>
                     );
-                  })}
-                </ul>
+                  }
+                  const safeLink = sanitizeHttpUrl(item.link);
+                  return (
+                    <li key={item.id} className="bb-notepad-line">
+                      <span className="bb-coral-dot" aria-hidden="true" />
+                      <div className="bb-line-text">
+                        <span className="bb-line-title">{item.title}</span>
+                        {item.note && <span className="bb-line-note"> — {item.note}</span>}
+                        {safeLink.ok && safeLink.value && (
+                          <a
+                            className="bb-wish-link"
+                            href={safeLink.value}
+                            target="_blank"
+                            rel="noopener noreferrer nofollow"
+                          >
+                            View link ↗
+                          </a>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {focusedGuest.items.length === 0 && (
+                <p className="bb-notepad-empty-hint">
+                  No wishes written yet — check back soon! 🎄
+                </p>
               )}
               {view.budget && (
                 <p className="bb-budget-hint">Room budget guide: {view.budget}</p>
