@@ -29,11 +29,13 @@ export default function SceneCanvas({ onReady, onSelectGuest, onOpenWall, onNear
     const insets = () => {
       const r = root.getBoundingClientRect();
       const top = root.querySelector('.top')?.getBoundingClientRect();
-      const panel = root.querySelector('.panel:not([hidden])')?.getBoundingClientRect();
+      const panelEl = root.querySelector('.panel');
+      const panel = panelEl ? panelEl.getBoundingClientRect() : null;
+      const panelVisible = !!panel && panel.width > 0 && panel.height > 0;
       return {
         top: top ? top.bottom - r.top : 0,
-        bottom: panel && window.innerWidth < 900 ? r.bottom - panel.top : 0,
-        right: panel && window.innerWidth >= 900 ? r.right - panel.left : 0,
+        bottom: panelVisible && window.innerWidth < 900 ? r.bottom - panel.top : 0,
+        right: panelVisible && window.innerWidth >= 900 ? r.right - panel.left : 0,
       };
     };
     const scene = createRoomScene({

@@ -291,9 +291,11 @@ export default function RoomClient({ code }: { code: string }) {
     return () => clearInterval(id);
   }, [scene, me]);
 
-  // Refit scene when desktop panel minimizes/expands
+  // Refit scene when desktop panel minimizes/expands (wait 1 frame for display:none layout)
   useEffect(() => {
-    scene?.refit();
+    if (!scene) return;
+    const id = requestAnimationFrame(() => scene.refit());
+    return () => cancelAnimationFrame(id);
   }, [scene, desktopMinimized, panelOpen]);
 
   const total = view?.guests.length ?? 0;
