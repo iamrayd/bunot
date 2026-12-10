@@ -66,13 +66,18 @@ export default function SantaModal({
             <button
               ref={closeBtn}
               type="button"
-              className="btn ghost"
+              className="santa-back-arrow"
               onClick={() => setStep('menu')}
+              aria-label="Back to Santa"
+              title="Back"
             >
-              ← Back to Santa
+              ←
             </button>
           ) : (
             <span className="santa-badge">🎅 Santa&apos;s Armchair</span>
+          )}
+          {step === 'edit' && me && (
+            <h2 className="santa-edit-title">&ldquo;{me.name}&rdquo; wishlist</h2>
           )}
           <button
             ref={step === 'menu' ? closeBtn : undefined}
@@ -81,7 +86,7 @@ export default function SantaModal({
             onClick={onClose}
             aria-label="Close Santa dialog"
           >
-            ✕ Close
+            ✕
           </button>
         </div>
 
@@ -99,33 +104,16 @@ export default function SantaModal({
           </div>
         ) : step === 'edit' && me ? (
           <div className="santa-dialog-body">
-            <div className="santa-listening">
-              <span className="santa-avatar" aria-hidden="true">🎅</span>
-              <div>
-                <strong>Santa is listening, {me.name}!</strong>
-                <p>Add or update your wishes below and I&apos;ll pin them onto the blackboard for everyone to see.</p>
-              </div>
-            </div>
             <MyWishlistDrawer
               code={code}
               token={token}
               items={me.items}
               onView={onView}
-              onSaved={onSaved}
+              onSaved={() => {
+                onSaved();
+                onClose();
+              }}
             />
-            <div className="btns" style={{ marginTop: 14 }}>
-              <button
-                type="button"
-                className="btn big"
-                style={{ flex: 1 }}
-                onClick={() => {
-                  onClose();
-                  onOpenBlackboard();
-                }}
-              >
-                📌 View on Blackboard
-              </button>
-            </div>
           </div>
         ) : (
           <div className="santa-dialog-body santa-menu">

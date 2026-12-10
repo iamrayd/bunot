@@ -893,80 +893,153 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
   color: var(--ink-soft);
 }
 
-/* ---------- My Wishlist Editor inside Panel ---------- */
-.my-wish {
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1.5px dashed var(--line);
-}
-.my-wish-head {
-  display: flex;
+/* ---------- Simple Pill-Row Wishlist Editor ---------- */
+.santa-back-arrow {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .15s, border-color .15s;
 }
-.my-wish-head strong {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 19px;
+.santa-back-arrow:hover {
+  background: var(--cream);
+  border-color: var(--berry);
   color: var(--berry-deep);
 }
-.my-wish-form input[type="text"] {
-  min-height: 38px;
-  font-size: 14.5px;
-  padding: 5px 10px;
+.santa-edit-title {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(20px, 5vw, 26px);
+  color: var(--berry-deep);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.wish-ok {
-  margin: 0 0 6px !important;
-  font-size: 13px !important;
-  font-weight: 700;
-  color: var(--pine) !important;
+
+.pill-wish-form {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
 }
-.my-wish-items {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
+.pill-wish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pill-wish-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.my-wish-row {
+.pill-wish-row {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 12px;
+  min-height: 52px;
+  padding: 6px 14px 6px 16px;
+  border-radius: 99px;
   background: #fff;
-  border: 1.5px solid var(--line);
+  border: 2px solid var(--line);
+  box-shadow: 0 3px 0 rgba(185, 138, 31, .16);
+  transition: border-color .15s, box-shadow .15s;
 }
-.my-wish-info {
-  min-width: 0;
-  flex: 1;
+.pill-wish-row:focus-within {
+  border-color: var(--berry);
+  box-shadow: 0 4px 0 rgba(194, 40, 58, .16);
 }
-.my-wish-info strong {
-  display: block;
-  font-size: 14px;
-  color: var(--ink);
-  overflow-wrap: anywhere;
+.pill-wish-row.filled {
+  border-color: rgba(185, 138, 31, .65);
 }
-.my-wish-info small {
-  display: block;
-  font-size: 12px;
-  color: var(--ink-soft);
-  overflow-wrap: anywhere;
-}
-.my-wish-url {
-  color: var(--berry-deep) !important;
-  text-decoration: underline;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.my-wish-acts {
-  display: flex;
-  gap: 10px;
+.pill-plus {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--berry);
   flex-shrink: 0;
+  width: 22px;
+  text-align: center;
+}
+.pill-wish-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: 600 16px var(--body);
+  color: var(--ink);
+  outline: none;
+}
+.pill-wish-row input[type="text"]::placeholder {
+  color: #b39d88;
+  font-weight: 500;
+}
+.pill-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(226, 207, 168, .35);
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .15s, color .15s;
+}
+.pill-icon-btn:hover {
+  background: rgba(226, 207, 168, .75);
+  color: var(--ink);
+}
+.pill-icon-btn.active {
+  background: var(--gold);
+  color: var(--ink);
+}
+.pill-icon-btn.remove:hover {
+  background: rgba(194, 40, 58, .16);
+  color: var(--berry-deep);
+}
+.pill-wish-extra {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 10px;
+}
+.pill-wish-extra input[type="text"] {
+  min-height: 36px;
+  font-size: 13.5px;
+  border-radius: 99px;
+  padding: 4px 12px;
+}
+@media (max-width: 460px) {
+  .pill-wish-extra {
+    grid-template-columns: 1fr;
+  }
+}
+.pill-wish-submit-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+.pill-thats-all {
+  min-width: 190px;
+  border-radius: 99px !important;
+  padding: 12px 34px !important;
 }
 
 /* ---------- Full-Screen Blackboard Wishlist Wall ---------- */
