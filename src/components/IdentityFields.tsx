@@ -16,8 +16,9 @@ export default function IdentityFields({ value, onChange, idPrefix }: { value: I
             value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} />
         </div>
         <div className="field pin">
-          <label htmlFor={`${idPrefix}-pin`}>PIN</label>
-          <input id={`${idPrefix}-pin`} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" placeholder="4 digits"
+          <label htmlFor={`${idPrefix}-pin`}>User ID</label>
+          <input id={`${idPrefix}-pin`} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" placeholder="4-digit PIN"
+            title="Your personal 4-digit PIN for signing back in as this name"
             value={value.pin} onChange={(e) => onChange({ ...value, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
         </div>
       </div>

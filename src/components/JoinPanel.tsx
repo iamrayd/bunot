@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import IdentityFields from '@/components/IdentityFields';
-import { api, type Identity } from '@/lib/client';
+import { api, loadProfile, saveProfile, type Identity } from '@/lib/client';
 import { SWEATERS, type RoomView } from '@/lib/types';
 
-/** Sit down as a new guest to post a wishlist, or return to a seat with the same name and PIN. */
+/** Sit down as a new guest to post a wishlist, or return to a seat with the same name and User ID. */
 export default function JoinPanel({
   code,
   view,
@@ -21,14 +21,20 @@ export default function JoinPanel({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    const saved = loadProfile();
+    if (saved) setWho(saved);
+  }, []);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     if (!who.name.trim()) { setError('Type your name so everyone knows whose wishlist it is.'); return; }
-    if (!/^\d{4}$/.test(who.pin)) { setError('Your PIN needs exactly 4 digits.'); return; }
+    if (!/^\d{4}$/.test(who.pin)) { setError('Your User ID needs exactly 4 digits.'); return; }
     setBusy(true); setError('');
     try {
       const { token, view: v } = await api.join(code, who);
+      saveProfile({ ...who, name: who.name.trim() });
       onJoined(token, v);
     } catch (err) {
       setError((err as Error).message); setBusy(false);
@@ -38,7 +44,7 @@ export default function JoinPanel({
   return (
     <form onSubmit={submit} noValidate>
       <h1>Join {view.name}</h1>
-      <p>Sign in with your name and a 4-digit PIN to walk around as yourself and pin your wishlist on the blackboard.</p>
+      <p>Enter your name and 4-digit User ID to walk around as yourself and share your wishlist with Santa.</p>
       <IdentityFields idPrefix="join" value={who} onChange={setWho} />
       <p className="error" role="alert">{error}</p>
       <div className="btns">
@@ -51,7 +57,7 @@ export default function JoinPanel({
           </button>
         )}
       </div>
-      <p className="note">Already joined? Enter the same name and PIN to edit your wishlist on any phone.</p>
+      <p className="note">Already joined? Enter the same Name and User ID to open your account on any phone.</p>
     </form>
   );
 }

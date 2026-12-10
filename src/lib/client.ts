@@ -40,6 +40,24 @@ export function saveToken(code: string, token: string) { try { localStorage.setI
 
 export function clearToken(code: string) { try { localStorage.removeItem(key(code)); } catch { /* private mode */ } }
 
+const PROFILE_KEY = 'bunot:profile';
+export function loadProfile(): Identity | null {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<Identity>;
+    if (typeof p.name === 'string' && p.name.trim() && typeof p.pin === 'string' && /^\d{4}$/.test(p.pin)) {
+      return { name: p.name.trim(), pin: p.pin, sweater: typeof p.sweater === 'number' ? p.sweater : 0x2f7d57 };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+export function saveProfile(id: Identity) {
+  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(id)); } catch { /* private mode */ }
+}
+
 const MUTE_KEY = 'bunot:muted';
 export function loadMuted() { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } }
 export function saveMuted(muted: boolean) { try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* private mode */ } }
