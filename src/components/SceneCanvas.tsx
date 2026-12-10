@@ -3,26 +3,50 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoomScene, type RoomScene } from '@/scene/roomScene';
 
-/** Mounts the 3D room behind the UI. Must sit inside a positioned, sized parent (.app). */
-export default function SceneCanvas({ onReady }: { onReady: (scene: RoomScene | null) => void }) {
+type Props = {
+  onReady: (scene: RoomScene | null) => void;
+  onSelectGuest?: (guestId: string) => void;
+  onOpenWall?: (focusGuestId?: string) => void;
+  onNearWallChange?: (near: boolean) => void;
+};
+
+/** Mounts the 3D walkable lodge behind the UI. Must sit inside a positioned, sized parent (.app). */
+export default function SceneCanvas({ onReady, onSelectGuest, onOpenWall, onNearWallChange }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
 
+  const cbRef = useRef({ onSelectGuest, onOpenWall, onNearWallChange });
+  cbRef.current = { onSelectGuest, onOpenWall, onNearWallChange };
+
   useEffect(() => {
     const c = canvas.current!;
     const root = c.parentElement!;
-    // The top bar and the panel float over the room. The scene frames itself in the space they leave.
+    // The top bar and optional right/bottom panel float over the room.
     const insets = () => {
       const r = root.getBoundingClientRect();
       const top = root.querySelector('.top')?.getBoundingClientRect();
-      const panel = root.querySelector('.panel')?.getBoundingClientRect();
-      return { top: top ? top.bottom - r.top : 0, bottom: panel ? r.bottom - panel.top : 0 };
+      const panel = root.querySelector('.panel:not([hidden])')?.getBoundingClientRect();
+      return {
+        top: top ? top.bottom - r.top : 0,
+        bottom: panel && window.innerWidth < 900 ? r.bottom - panel.top : 0,
+        right: panel && window.innerWidth >= 900 ? r.right - panel.left : 0,
+      };
     };
-    const scene = createRoomScene({ root, canvas: c, labels: labels.current!, bubble: bubble.current!, insets });
+    const scene = createRoomScene({
+      root,
+      canvas: c,
+      labels: labels.current!,
+      bubble: bubble.current!,
+      insets,
+      onSelectGuest: (id) => cbRef.current.onSelectGuest?.(id),
+      onOpenWall: (id) => cbRef.current.onOpenWall?.(id),
+      onNearWallChange: (near) => cbRef.current.onNearWallChange?.(near),
+    });
     if (!scene) { setFailed(true); return; }
     const ro = new ResizeObserver(() => scene.refit());
+    ro.observe(root);
     root.querySelectorAll('.top, .panel').forEach((el) => ro.observe(el));
     onReady(scene);
     return () => { ro.disconnect(); onReady(null); scene.dispose(); };
@@ -31,11 +55,11 @@ export default function SceneCanvas({ onReady }: { onReady: (scene: RoomScene | 
 
   return (
     <>
-      <canvas ref={canvas} className="scene" aria-label="Christmas living room with Santa, a fireplace, a tree, and guests sitting on the rug" />
+      <canvas ref={canvas} className="scene" aria-label="Cozy 3D Christmas lodge with a wishlist blackboard, Christmas tree, fireplace, and walking guests" />
       <div className="vignette" aria-hidden="true" />
       <div ref={labels} className="labels" aria-hidden="true" />
       <div ref={bubble} className="bubble" aria-hidden="true" />
-      {failed && <p className="fallback">Your browser could not draw the 3D room. Everything else still works.</p>}
+      {failed && <p className="fallback">Your browser could not draw the 3D room. You can still browse and post on the Wishlist Wall.</p>}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import type { RoomView } from './types';
+import type { RoomView, WishItem } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -30,7 +30,7 @@ export const api = {
     call<{ token: string; view: RoomView }>('/api/rooms', { method: 'POST', body }),
   view: (code: string, token: string | null) => call<{ view: RoomView }>(`/api/rooms/${code}`, { token }),
   join: (code: string, body: Identity) => call<{ token: string; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', body: { type: 'join', ...body } }),
-  act: (code: string, token: string | null, body: { type: 'lock' | 'unlock' | 'remove' | 'resetPin' | 'pick' | 'setWish' | 'chat'; guestId?: string; forGuestId?: string; wish?: string; text?: string }) =>
+  act: (code: string, token: string | null, body: { type: 'remove' | 'resetPin' | 'setWishlist' | 'chat'; guestId?: string; items?: WishItem[]; text?: string }) =>
     call<{ view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', token, body }),
 };
 

@@ -5,8 +5,8 @@ import './globals.css';
 const display = Caprasimo({ weight: '400', subsets: ['latin'], variable: '--font-display' });
 const body = Baloo_2({ subsets: ['latin'], variable: '--font-body' });
 
-const title = 'Bunot: manito, manita';
-const description = 'Sit by the fire with the family and draw your manito or manita from Santa’s jar.';
+const title = 'Bunot: Christmas Wish Wall';
+const description = 'Gather in Santa’s cozy 3D lodge, walk around with the family, and pin your Christmas wishlist on the blackboard for everyone to see.';
 const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000';
 
 export const metadata: Metadata = {

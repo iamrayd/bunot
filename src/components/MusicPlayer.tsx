@@ -29,6 +29,7 @@ export default function MusicPlayer() {
   const userPaused   = useRef(false);
   const isFirstRender = useRef(true);
   const wrapRef      = useRef<HTMLDivElement>(null);
+  const touchTapRef  = useRef(false);
 
   // Shuffle once on mount so every visit plays a different order.
   const [queue]     = useState(() => shuffle(PLAYLIST));
@@ -36,8 +37,21 @@ export default function MusicPlayer() {
   const [muted,     setMutedState] = useState(true);   // starts muted until playback starts
   const [volume,    setVolumeState] = useState(0.4);
   const [hovering,  setHovering]  = useState(false);
+  const [pinnedOpen, setPinnedOpen] = useState(false);
   // Initial label comes from the same shuffled queue[0] — set in the boot useEffect below.
   const [songLabel, setSongLabel] = useState('');
+
+  /* ── close touch popover on outside tap ── */
+  useEffect(() => {
+    if (!pinnedOpen) return;
+    function onDocDown(e: PointerEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setPinnedOpen(false);
+      }
+    }
+    window.addEventListener('pointerdown', onDocDown);
+    return () => window.removeEventListener('pointerdown', onDocDown);
+  }, [pinnedOpen]);
 
   /* ── boot: restore prefs, wire audio element, 2-second autoplay ── */
   useEffect(() => {
@@ -144,7 +158,16 @@ export default function MusicPlayer() {
   }
 
   /* ── render ── */
-  const popupVisible = hovering;
+  const popupVisible = hovering || pinnedOpen;
+
+  function onButtonPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    if (e.pointerType === 'touch') {
+      touchTapRef.current = true;
+      setPinnedOpen((v) => !v);
+    } else {
+      touchTapRef.current = false;
+    }
+  }
 
   return (
     <div
@@ -160,7 +183,14 @@ export default function MusicPlayer() {
         aria-pressed={!muted}
         aria-label="Background music"
         title={muted ? 'Music off — click to play' : songLabel}
-        onClick={toggleMute}
+        onPointerDown={onButtonPointerDown}
+        onClick={() => {
+          if (touchTapRef.current) {
+            touchTapRef.current = false;
+            return;
+          }
+          toggleMute();
+        }}
         style={{ position: 'relative' }}
       >
         {/* Musical note SVG */}

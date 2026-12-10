@@ -1,36 +1,44 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import SceneCanvas from '@/components/SceneCanvas';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ChatPanel from '@/components/ChatPanel';
 import HostPanel from '@/components/HostPanel';
-import JarPicker, { type Drawn } from '@/components/JarPicker';
 import JoinPanel from '@/components/JoinPanel';
-import ResultTag from '@/components/ResultTag';
+import MobileDPad from '@/components/MobileDPad';
+import MusicPlayer from '@/components/MusicPlayer';
+import MyWishlistDrawer from '@/components/MyWishlistDrawer';
+import SceneCanvas from '@/components/SceneCanvas';
 import SharePanel from '@/components/SharePanel';
 import SoundToggle from '@/components/SoundToggle';
-import MusicPlayer from '@/components/MusicPlayer';
-import WishField from '@/components/WishField';
-import ChatPanel from '@/components/ChatPanel';
+import WishlistWallModal from '@/components/WishlistWallModal';
 import { api, ApiError, clearToken, copyText, loadToken, saveToken } from '@/lib/client';
 import { play } from '@/lib/sound';
-import { MIN_GUESTS, type RoomView } from '@/lib/types';
+import type { RoomView } from '@/lib/types';
 import type { RoomScene } from '@/scene/roomScene';
 
 const POLL_MS = 4000;
+const POS_EMIT_MS = 100;
 
-/** "Exchange in 12 days, on Dec 24" from a yyyy-mm-dd date. Empty when the date is missing or invalid. */
-function exchangeLine(iso: string) {
+/** "Christmas in 12 days, on Dec 25" from a yyyy-mm-dd date. Empty when missing or invalid. */
+function dateLine(iso: string) {
   const day = new Date(iso + 'T00:00:00');
   if (!iso || Number.isNaN(day.getTime())) return '';
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.round((day.getTime() - today.getTime()) / 86_400_000);
   const nice = day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  if (days > 1) return `Exchange in ${days} days, on ${nice}`;
-  if (days === 1) return `Exchange tomorrow, ${nice}`;
-  if (days === 0) return 'Exchange today';
-  return `Exchange was on ${nice}`;
+  if (days > 1) return `Gathering in ${days} days, on ${nice}`;
+  if (days === 1) return `Gathering tomorrow, ${nice}`;
+  if (days === 0) return 'Gathering today';
+  return `Gathering on ${nice}`;
+}
+
+function isTypingElement(el: Element | null): boolean {
+  if (!el) return false;
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return (el as HTMLElement).isContentEditable;
 }
 
 export default function RoomClient({ code }: { code: string }) {
@@ -38,29 +46,41 @@ export default function RoomClient({ code }: { code: string }) {
   const [view, setView] = useState<RoomView | null>(null);
   const [missing, setMissing] = useState<{ title: string; text: string } | null>(null);
   const [offline, setOffline] = useState(false);
-  const [picking, setPicking] = useState(false);
+
+  const [wallOpen, setWallOpen] = useState(false);
+  const [focusGuestId, setFocusGuestId] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [desktopMinimized, setDesktopMinimized] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
-  const [revealed, setRevealed] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [showShare, setShowShare] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [nearWall, setNearWall] = useState(false);
+
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
+
   const token = useRef<string | null>(null);
   const prev = useRef<RoomView | null>(null);
-  const pendingView = useRef<RoomView | null>(null);
   const fails = useRef(0);
-  /** Counts seat changes on this phone. An answer that was asked for by an earlier seat is dropped. */
   const seat = useRef(0);
+  const keysHeld = useRef<Set<string>>(new Set());
+  const dpadVec = useRef<{ dx: number; dz: number }>({ dx: 0, dz: 0 });
+  const channelRef = useRef<{ send: (msg: unknown) => Promise<unknown> } | null>(null);
+  const lastEmitRef = useRef<{ t: number; x: number; z: number; face: number }>({ t: 0, x: 0, z: 0, face: 0 });
+
+  const viewRef = useRef<RoomView | null>(null);
+  viewRef.current = view;
 
   const refresh = useCallback(async () => {
     const asked = token.current;
     try {
       const { view: v } = await api.view(code, asked);
-      // The seat changed while this request was in the air (switch person, sign in). Drop the stale answer.
       if (token.current !== asked) return;
       fails.current = 0;
-      setView(v); setMissing(null); setOffline(false);
+      setView(v);
+      setMissing(null);
+      setOffline(false);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) setMissing({ title: 'Room not found', text: e.message });
       else if (e instanceof ApiError && e.status === 503) setMissing({ title: 'The room is not ready', text: e.message });
@@ -68,51 +88,88 @@ export default function RoomClient({ code }: { code: string }) {
     }
   }, [code]);
 
-  // First load, then poll while the tab is visible. A hidden tab also turns the result tag face down.
+  // Initial load + polling fallback
   useEffect(() => {
     token.current = loadToken(code);
     setLink(`${window.location.origin}/r/${code}`);
     refresh();
     const id = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
-    const onShow = () => { if (document.hidden) setRevealed(false); else refresh(); };
+    const onShow = () => { if (!document.hidden) refresh(); };
     document.addEventListener('visibilitychange', onShow);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onShow); };
   }, [code, refresh]);
 
-  // Instant updates when Supabase Realtime is configured. Polling above is the fallback.
+  // Single Supabase Realtime channel for durable 'changed' refreshes + ephemeral 'pos' movement
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !anon) return;
     let stop = () => {};
     let cancelled = false;
     import('@supabase/supabase-js').then(({ createClient }) => {
       if (cancelled) return;
       const client = createClient(url, anon, { auth: { persistSession: false } });
-      const channel = client.channel(`room:${code}`).on('broadcast', { event: 'changed' }, () => refresh()).subscribe();
-      stop = () => { client.removeChannel(channel); };
+      const channel = client
+        .channel(`room:${code}`, { config: { broadcast: { self: false } } })
+        .on('broadcast', { event: 'changed' }, () => refresh())
+        .on('broadcast', { event: 'pos' }, ({ payload }) => {
+          if (!scene || !payload || typeof payload !== 'object') return;
+          const p = payload as { id?: unknown; x?: unknown; z?: unknown; face?: unknown };
+          if (typeof p.id !== 'string' || typeof p.x !== 'number' || typeof p.z !== 'number') return;
+          const current = viewRef.current;
+          if (!current || p.id === current.me?.id) return;
+          if (!current.guests.some((g) => g.id === p.id)) return;
+          const cx = Math.max(-10.5, Math.min(10.5, p.x));
+          const cz = Math.max(-4.5, Math.min(8.5, p.z));
+          const face = typeof p.face === 'number' && Number.isFinite(p.face) ? p.face : 0;
+          scene.setGuestPosition(p.id, cx, cz, face);
+        })
+        .subscribe();
+      channelRef.current = channel as unknown as { send: (msg: unknown) => Promise<unknown> };
+      stop = () => {
+        channelRef.current = null;
+        client.removeChannel(channel);
+      };
     }).catch(() => {});
     return () => { cancelled = true; stop(); };
-  }, [code, refresh]);
+  }, [code, refresh, scene]);
 
-  // Push the view into the 3D room and animate what changed since last time.
+  // Sync guests & blackboard cards into the 3D scene
   useEffect(() => {
     if (!scene || !view) return;
     const meId = view.me?.id ?? null;
-    scene.setGuests(view.guests, meId);
+    scene.setGuests(
+      view.guests.map((g) => ({
+        id: g.id,
+        name: g.name,
+        sweater: g.sweater,
+        itemsCount: g.items.length,
+        topWish: g.items[0]?.title,
+      })),
+      meId
+    );
     const before = prev.current;
     if (before && before !== view) {
       for (const g of view.guests) {
         if (g.id === meId) continue;
         const was = before.guests.find((x) => x.id === g.id);
-        if (!was) { scene.say(`Welcome, ${g.name}!`, 2.2); play.sit(); }
-        else if (!was.hasPicked && g.hasPicked) { scene.flyPaper(g.id); scene.say('Ho ho ho!', 1.8); play.paper(); }
+        if (!was) {
+          scene.say(`Welcome, ${g.name}!`, 2.2);
+          play.sit();
+        } else if (was.items.length !== g.items.length || JSON.stringify(was.items) !== JSON.stringify(g.items)) {
+          scene.burst(g.id);
+          scene.say(`${g.name} updated their wishlist!`, 2.2);
+          play.reveal();
+        }
       }
-      if (!before.locked && view.locked) { scene.say('The jar is open!', 2.5); play.open(); }
     }
     prev.current = view;
-    // The star floats over the guest I drew. It follows the tag: hidden unless I chose to peek.
-    scene.setStar(revealed && !picking ? view.me?.pickId ?? null : null);
-  }, [scene, view, revealed, picking]);
+  }, [scene, view]);
+
+  // Highlight selected guest in 3D while inspecting their wishlist
+  useEffect(() => {
+    scene?.setHighlightedGuest(wallOpen ? focusGuestId : null);
+  }, [scene, wallOpen, focusGuestId]);
 
   useEffect(() => {
     if (!copied) return;
@@ -120,79 +177,155 @@ export default function RoomClient({ code }: { code: string }) {
     return () => clearTimeout(id);
   }, [copied]);
 
+  const openWall = useCallback((guestId?: string) => {
+    setFocusGuestId(guestId ?? null);
+    setWallOpen(true);
+  }, []);
+
+  const closeWall = useCallback(() => {
+    setWallOpen(false);
+    setFocusGuestId(null);
+  }, []);
+
+  const syncMoveVector = useCallback(() => {
+    if (!scene) return;
+    let dx = dpadVec.current.dx;
+    let dz = dpadVec.current.dz;
+    const k = keysHeld.current;
+    if (k.has('a') || k.has('arrowleft')) dx -= 1;
+    if (k.has('d') || k.has('arrowright')) dx += 1;
+    if (k.has('w') || k.has('arrowup')) dz -= 1;
+    if (k.has('s') || k.has('arrowdown')) dz += 1;
+    scene.setMoveInput(dx, dz);
+  }, [scene]);
+
+  // Desktop WASD / Arrow walking + 'E' to open blackboard
+  useEffect(() => {
+    function clearKeys() {
+      if (keysHeld.current.size > 0) {
+        keysHeld.current.clear();
+        syncMoveVector();
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (wallOpen) return;
+      if (isTypingElement(document.activeElement)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'e' && nearWall && viewRef.current) {
+        e.preventDefault();
+        openWall();
+        return;
+      }
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+        if (key.startsWith('arrow')) e.preventDefault();
+        if (!keysHeld.current.has(key)) {
+          keysHeld.current.add(key);
+          syncMoveVector();
+        }
+      }
+    }
+    function onKeyUp(e: KeyboardEvent) {
+      const key = e.key.toLowerCase();
+      if (keysHeld.current.delete(key)) {
+        syncMoveVector();
+      }
+    }
+    const onVisibility = () => { if (document.hidden) clearKeys(); };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearKeys);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearKeys);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [syncMoveVector, wallOpen, nearWall, openWall]);
+
+  // Clear movement input if modal opens
+  useEffect(() => {
+    if (wallOpen) {
+      keysHeld.current.clear();
+      dpadVec.current = { dx: 0, dz: 0 };
+      scene?.setMoveInput(0, 0);
+    }
+  }, [wallOpen, scene]);
+
+  // Throttled broadcast of signed-in player's walked position (ephemeral, zero DB writes)
   const me = view?.me ?? null;
-  const host = view?.guests.find((g) => g.isHost) ?? null;
+  useEffect(() => {
+    if (!scene || !me) return;
+    const id = setInterval(() => {
+      const ch = channelRef.current;
+      if (!ch) return;
+      const pose = scene.getMyPose();
+      if (!pose) return;
+      const prevPose = lastEmitRef.current;
+      const moved = Math.hypot(pose.x - prevPose.x, pose.z - prevPose.z) > 0.04 || Math.abs(pose.face - prevPose.face) > 0.08;
+      const now = Date.now();
+      if (!moved || now - prevPose.t < POS_EMIT_MS) return;
+      lastEmitRef.current = { t: now, x: pose.x, z: pose.z, face: pose.face };
+      void ch.send({
+        type: 'broadcast',
+        event: 'pos',
+        payload: { id: me.id, x: Number(pose.x.toFixed(2)), z: Number(pose.z.toFixed(2)), face: Number(pose.face.toFixed(2)) },
+      }).catch(() => {});
+    }, POS_EMIT_MS);
+    return () => clearInterval(id);
+  }, [scene, me]);
+
+  // Refit scene when desktop panel minimizes/expands
+  useEffect(() => {
+    scene?.refit();
+  }, [scene, desktopMinimized, panelOpen]);
+
   const total = view?.guests.length ?? 0;
-  const drawnCount = view?.guests.filter((g) => g.hasPicked).length ?? 0;
-  const allDrawn = !!view?.locked && total > 0 && drawnCount === total;
-  const details = view ? [exchangeLine(view.exchangeDate), view.budget && `Budget ${view.budget}`].filter(Boolean) as string[] : [];
+  const postedCount = useMemo(() => view?.guests.filter((g) => g.items.length > 0).length ?? 0, [view]);
+  const details = view ? [dateLine(view.exchangeDate), view.budget && `Budget ${view.budget}`].filter(Boolean) as string[] : [];
 
   const seatNow = seat.current;
-  /** For answers to actions started from this render: ignored if the seat changed while they were in the air. */
   const applyView = (v: RoomView) => { if (seat.current === seatNow) setView(v); };
 
   function seated(t: string, v: RoomView) {
     seat.current += 1;
-    token.current = t; saveToken(code, t);
-    setRevealed(false); setHostOpen(false); setSwitching(false); setError('');
+    token.current = t;
+    saveToken(code, t);
+    setHostOpen(false);
+    setSwitching(false);
+    setDesktopMinimized(false);
     setView(v);
   }
-  /** Leave this seat on this phone so another relative can use it. The seat itself stays in the room. */
+
   function switchPerson() {
     seat.current += 1;
-    clearToken(code); token.current = null;
-    setRevealed(false); setHostOpen(false); setSwitching(false); setError('');
+    clearToken(code);
+    token.current = null;
+    setHostOpen(false);
+    setSwitching(false);
     setView((v) => (v ? { ...v, me: null } : v));
     refresh();
   }
-  async function lockRoom() {
-    if (busy) return;
-    setBusy(true); setError('');
-    try { applyView((await api.act(code, token.current, { type: 'lock' })).view); } catch (e) { if (seat.current === seatNow) setError((e as Error).message); }
-    setBusy(false);
+
+  function onDpadMove(dx: number, dz: number) {
+    dpadVec.current = { dx, dz };
+    syncMoveVector();
   }
 
-  function openJar() {
-    setPicking(true);
-    scene?.setJarRaised(true);
-    scene?.say('Pick one!', 1.2);
-  }
-  const closeJar = useCallback(() => {
-    setPicking(false);
-    scene?.setJarRaised(false);
-    refresh();
-  }, [scene, refresh]);
-  const drawPaper = useCallback(async (): Promise<Drawn> => {
-    const { view: v } = await api.act(code, token.current, { type: 'pick' });
-    pendingView.current = v;
-    return { name: v.me?.pickName ?? '', wish: v.me?.pickWish ?? '' };
-  }, [code]);
-  const afterDraw = useCallback(() => {
-    const v = pendingView.current;
-    pendingView.current = null;
-    setPicking(false);
-    setRevealed(false);
-    scene?.setJarRaised(false);
-    if (v?.me && v.me.id === prev.current?.me?.id) {
-      scene?.flyPaper(v.me.id);
-      scene?.burst(v.me.id);
-      scene?.say('Keep it secret!', 2.4);
-      setView(v);
-    }
-  }, [scene]);
-
-  const progress = view?.locked && (
-    <div className="progress" role="img" aria-label={`${drawnCount} of ${total} guests have drawn`}>
-      <i style={{ width: `${total ? (drawnCount / total) * 100 : 0}%` }} />
-      <span>{allDrawn ? 'Everyone has drawn' : `${drawnCount} of ${total} have drawn`}</span>
-    </div>
-  );
+  const hideDpad = wallOpen || chatOpen || panelOpen || !!missing || !view;
 
   return (
-    <main className="app">
-      <SceneCanvas onReady={setScene} />
+    <main className="app room-app">
+      <SceneCanvas
+        onReady={setScene}
+        onSelectGuest={(id) => openWall(id)}
+        onOpenWall={(id) => openWall(id)}
+        onNearWallChange={setNearWall}
+      />
+
       <header className="top">
-        <Link className="brand" href="/"><b>Bunot</b><span>manito, manita</span></Link>
+        <Link className="brand" href="/"><b>Bunot</b><span>christmas wish wall</span></Link>
         {offline && <div className="chip warn" role="status">Reconnecting…</div>}
         {view && (
           <button type="button" className="chip" onClick={async () => setCopied(await copyText(link))} title="Copy the room link">
@@ -203,7 +336,34 @@ export default function RoomClient({ code }: { code: string }) {
         <MusicPlayer />
       </header>
 
-      <section className="panel">
+      {/* Proximity hint when walking near the 3D Blackboard */}
+      {view && nearWall && !wallOpen && (
+        <button
+          type="button"
+          className="near-wall-pill"
+          onClick={() => openWall()}
+        >
+          📌 At the Blackboard — Press <kbd>E</kbd> or tap to browse wishlists
+        </button>
+      )}
+
+      {/* Desktop minimized restore pill */}
+      {view && desktopMinimized && !missing && (
+        <div className="desktop-mini-bar">
+          <button type="button" className="btn big" onClick={() => openWall()}>
+            📌 Open Wish Blackboard ({postedCount})
+          </button>
+          <button type="button" className="chip" onClick={() => setDesktopMinimized(false)}>
+            {me ? `✏️ ${me.name}'s Wishlist` : '✨ Join / Post Wishlist'}
+          </button>
+        </div>
+      )}
+
+      {/* Main Side / Modal Panel: always visible on Desktop unless minimized; opens on demand on Mobile */}
+      <section
+        className={'panel' + (panelOpen || !!missing || !view ? ' mobile-open' : '') + (desktopMinimized && !missing ? ' desktop-hidden' : '')}
+        aria-label="Room controls and wishlist"
+      >
         {missing ? (
           <>
             <h1>{missing.title}</h1>
@@ -211,15 +371,33 @@ export default function RoomClient({ code }: { code: string }) {
             <Link className="btn" href="/">Back to the start</Link>
           </>
         ) : !view ? (
-          <><h1>Opening the door…</h1><p>Finding room {code}.</p></>
+          <><h1>Opening the lodge…</h1><p>Finding room {code}.</p></>
         ) : !me ? (
-          <JoinPanel code={code} view={view} onJoined={seated} />
+          <>
+            <div className="panel-top-row">
+              <span className="panel-badge">Lobby Open</span>
+              <div className="panel-top-acts">
+                <button type="button" className="mini desktop-only" onClick={() => setDesktopMinimized(true)}>Explore full room</button>
+                <button type="button" className="mini mobile-only" onClick={() => setPanelOpen(false)}>✕ Close</button>
+              </div>
+            </div>
+            <div className="wall-cta-box">
+              <button type="button" className="btn big" style={{ width: '100%' }} onClick={() => openWall()}>
+                📌 Open Wish Blackboard ({postedCount})
+              </button>
+              <p className="hint" style={{ textAlign: 'center' }}>
+                Walk around with <strong>WASD</strong> or click anyone in the room to read their wishes!
+              </p>
+            </div>
+            <hr className="panel-sep" />
+            <JoinPanel code={code} view={view} onJoined={seated} onCancel={() => setPanelOpen(false)} />
+          </>
         ) : hostOpen && me.isHost ? (
           <HostPanel code={code} link={link} view={view} token={token.current} onView={applyView} onClose={() => setHostOpen(false)} />
         ) : switching ? (
           <>
             <h1>Switch person?</h1>
-            <p>This phone leaves {me.name}&apos;s seat so someone else can sit down or sign in. {me.name} stays in the room and returns any time with the same name and PIN.</p>
+            <p>This phone leaves {me.name}&apos;s seat so someone else can sign in. {me.name}&apos;s wishlist stays on the blackboard.</p>
             <div className="btns">
               <button className="btn" type="button" onClick={switchPerson}>Switch person</button>
               <button className="btn ghost" type="button" onClick={() => setSwitching(false)}>Stay as {me.name}</button>
@@ -227,46 +405,69 @@ export default function RoomClient({ code }: { code: string }) {
           </>
         ) : (
           <>
-            {!view.locked ? (
-              <>
-                <h1>You are in, {me.name}</h1>
-                {me.isHost ? (
-                  <>
-                    <p>Invite the family to {view.name}. Lock the room once everyone has sat down. Locking opens Santa&apos;s jar.</p>
-                    <SharePanel link={link} code={code} roomName={view.name} />
-                    <p className="error" role="alert">{error}</p>
-                    <button className="btn" type="button" disabled={busy || total < MIN_GUESTS} onClick={lockRoom}>
-                      {total < MIN_GUESTS ? `Waiting for ${MIN_GUESTS - total} more guest${MIN_GUESTS - total === 1 ? '' : 's'}` : busy ? 'Locking…' : 'Lock room and open the jar'}
-                    </button>
-                  </>
-                ) : (
-                  <p>Welcome to {view.name}. Get comfy. {host ? host.name : 'The host'} opens Santa&apos;s jar once everyone has sat down.</p>
-                )}
-              </>
-            ) : !me.pickName ? (
-              <>
-                <h1>Your turn, {me.name}</h1>
-                <p>Santa&apos;s jar holds {view.papersLeft} rolled paper{view.papersLeft === 1 ? '' : 's'}. Pick any one.</p>
-                <button className="btn big" type="button" onClick={openJar} disabled={picking}>Pick from the jar</button>
-              </>
-            ) : (
-              <>
-                <h1>Santa has spoken</h1>
-                <ResultTag name={me.pickName} wish={me.pickWish} revealed={revealed} onToggle={() => setRevealed((r) => !r)} />
-                <p className="note">Only you can see this tag. Your name and PIN open it again on any phone.</p>
-              </>
-            )}
-            {progress}
-            {details.length > 0 && <ul className="details">{details.map((d) => <li key={d}>{d}</li>)}</ul>}
-            <WishField key={me.id} code={code} token={token.current} value={me.wish} onView={applyView} />
-            <div className="btns foot">
-              {me.isHost && <button className="btn ghost" type="button" onClick={() => setHostOpen(true)}>Manage guests</button>}
-              <button className="btn ghost" type="button" onClick={() => setSwitching(true)}>Not {me.name}? Switch person</button>
+            <div className="panel-top-row">
+              <span className="panel-badge">Hi, {me.name}!</span>
+              <div className="panel-top-acts">
+                <button type="button" className="mini desktop-only" onClick={() => setDesktopMinimized(true)}>Explore full room</button>
+                <button type="button" className="mini mobile-only" onClick={() => setPanelOpen(false)}>✕ Close</button>
+              </div>
             </div>
+            <h1>{view.name}</h1>
+            {details.length > 0 && <ul className="details" style={{ marginTop: 4 }}>{details.map((d) => <li key={d}>{d}</li>)}</ul>}
+
+            <button
+              type="button"
+              className="btn big"
+              style={{ width: '100%', marginTop: 10 }}
+              onClick={() => openWall()}
+            >
+              📌 View Wish Blackboard ({postedCount})
+            </button>
+            <p className="hint" style={{ textAlign: 'center', marginBottom: 8 }}>
+              Walk with <strong>WASD</strong> or click any figure/note in the lodge.
+            </p>
+
+            <MyWishlistDrawer
+              key={me.id}
+              code={code}
+              token={token.current}
+              items={me.items}
+              onView={applyView}
+              onSaved={() => {
+                scene?.burst(me.id);
+                scene?.say(`${me.name} pinned a wish!`, 2.2);
+              }}
+            />
+
+            <div className="btns foot">
+              <button className="btn ghost" type="button" onClick={() => setShowShare((s) => !s)}>
+                {showShare ? 'Hide invite' : 'Invite family'}
+              </button>
+              {me.isHost && <button className="btn ghost" type="button" onClick={() => setHostOpen(true)}>Manage room</button>}
+              <button className="btn ghost" type="button" onClick={() => setSwitching(true)}>Switch person</button>
+            </div>
+            {showShare && (
+              <div style={{ marginTop: 10 }}>
+                <SharePanel link={link} code={code} roomName={view.name} />
+              </div>
+            )}
           </>
         )}
       </section>
 
+      {/* Mobile Bottom-Center Quick Action Pills (when drawer is closed) */}
+      {view && !missing && !panelOpen && !wallOpen && (
+        <div className="mobile-action-pills">
+          <button type="button" className="mobile-pill gold" onClick={() => openWall()}>
+            📌 Wall ({postedCount})
+          </button>
+          <button type="button" className="mobile-pill berry" onClick={() => setPanelOpen(true)}>
+            {me ? `✏️ My List (${me.items.length})` : '✨ Post / Join'}
+          </button>
+        </div>
+      )}
+
+      {/* Lower-Left Room Chat */}
       {view && (
         <ChatPanel
           code={code}
@@ -274,10 +475,30 @@ export default function RoomClient({ code }: { code: string }) {
           me={me}
           messages={view.messages ?? []}
           onView={applyView}
+          onOpenChange={setChatOpen}
         />
       )}
 
-      {picking && view && <JarPicker count={view.papersLeft} onChoose={drawPaper} onDone={afterDraw} onCancel={closeJar} />}
+      {/* Mobile Touch Walking Pad (Lower-Right) */}
+      <MobileDPad onMove={onDpadMove} hidden={hideDpad} />
+
+      {/* Full-Screen Blackboard Wishlist Wall Modal */}
+      {wallOpen && view && (
+        <WishlistWallModal
+          view={view}
+          focusGuestId={focusGuestId}
+          onSelectGuest={(id) => setFocusGuestId(id)}
+          onClose={closeWall}
+          onEditMine={() => {
+            setDesktopMinimized(false);
+            setPanelOpen(true);
+          }}
+          onOpenJoin={() => {
+            setDesktopMinimized(false);
+            setPanelOpen(true);
+          }}
+        />
+      )}
     </main>
   );
 }

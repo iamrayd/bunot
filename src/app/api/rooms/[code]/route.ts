@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { addMessage, findByToken, joinOrLogin, pick, publicView, removeGuest, resetPin, RoomError, setLocked, setWish } from '@/lib/room';
+import { addMessage, findByToken, joinOrLogin, publicView, removeGuest, resetPin, RoomError, setWishlist } from '@/lib/room';
 import { getRoom, mutate } from '@/lib/store';
 import { bearer, fail } from '@/lib/respond';
 import type { Room } from '@/lib/types';
@@ -38,13 +38,10 @@ export async function POST(req: Request, { params }: Ctx) {
       mutate(code, (r) => { meId = actor(r); return rule(r, meId); });
 
     switch (body.type) {
-      case 'lock': { const { room } = await run((r, id) => setLocked(r, id, true)); return NextResponse.json({ view: publicView(room, meId) }); }
-      case 'unlock': { const { room } = await run((r, id) => setLocked(r, id, false)); return NextResponse.json({ view: publicView(room, meId) }); }
       case 'remove': { const { room } = await run((r, id) => removeGuest(r, id, body.guestId)); return NextResponse.json({ view: publicView(room, meId) }); }
       case 'resetPin': { const { room } = await run((r, id) => resetPin(r, id, body.guestId)); return NextResponse.json({ view: publicView(room, meId) }); }
-      case 'pick': { const { room } = await run((r, id) => pick(r, id, body.forGuestId)); return NextResponse.json({ view: publicView(room, meId) }); }
-      case 'setWish': { const { room } = await run((r, id) => setWish(r, id, body.wish)); return NextResponse.json({ view: publicView(room, meId) }); }
-      case 'chat': { const { room } = await run((r, id) => addMessage(r, id, body.text)); return NextResponse.json({ view: publicView(room, meId) }); }
+      case 'setWishlist': { const { room } = await run((r, id) => setWishlist(r, id, body.items, Date.now())); return NextResponse.json({ view: publicView(room, meId) }); }
+      case 'chat': { const { room } = await run((r, id) => addMessage(r, id, body.text, Date.now())); return NextResponse.json({ view: publicView(room, meId) }); }
       default: throw new RoomError(400, 'Unknown action.');
     }
   } catch (e) {

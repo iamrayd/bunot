@@ -1,5 +1,18 @@
 import { checkPin, hashPin, hashToken, newId, newToken } from './auth';
-import { MAX_GUESTS, MAX_NAME, MAX_WISH, MIN_GUESTS, SWEATERS, type ChatMessage, type Guest, type Room, type RoomView } from './types';
+import {
+  MAX_GUESTS,
+  MAX_ITEM_NOTE,
+  MAX_ITEM_TITLE,
+  MAX_NAME,
+  MAX_WISH_ITEMS,
+  SWEATERS,
+  type ChatMessage,
+  type Guest,
+  type Room,
+  type RoomView,
+  type WishItem,
+} from './types';
+import { sanitizeHttpUrl } from './url';
 
 export class RoomError extends Error {
   constructor(public status: number, message: string) {
@@ -17,7 +30,7 @@ const clean = (raw: unknown, max: number) => String(raw ?? '').replace(/\s+/g, '
 
 function validName(raw: unknown) {
   const name = clean(raw, MAX_NAME);
-  if (!name) throw new RoomError(400, 'Type your name so Santa knows who you are.');
+  if (!name) throw new RoomError(400, 'Type your name so everyone knows whose wishlist it is.');
   return name;
 }
 function validPin(raw: unknown) {
@@ -34,10 +47,46 @@ function makeGuest(name: string, pin: string, sweater: number, now: number) {
   const { salt, hash } = hashPin(pin);
   const token = newToken();
   const guest: Guest = {
-    id: newId(), name, nameKey: name.toLowerCase(), sweater, pinSalt: salt, pinHash: hash, pinReset: false,
-    tokenHashes: [hashToken(token)], fails: 0, lockedUntil: 0, pick: null, joinedAt: now, wish: '',
+    id: newId(),
+    name,
+    nameKey: name.toLowerCase(),
+    sweater,
+    pinSalt: salt,
+    pinHash: hash,
+    pinReset: false,
+    tokenHashes: [hashToken(token)],
+    fails: 0,
+    lockedUntil: 0,
+    joinedAt: now,
+    items: [],
   };
   return { guest, token };
+}
+
+/** Normalizes legacy single-string wishes and ensures safe WishItem arrays. */
+export function normalizeItems(guest: Pick<Guest, 'items' | 'wish' | 'joinedAt'>): WishItem[] {
+  if (Array.isArray(guest.items)) {
+    return guest.items
+      .map((it) => {
+        const title = clean(it?.title, MAX_ITEM_TITLE);
+        if (!title) return null;
+        const urlCheck = sanitizeHttpUrl(it?.link ?? '');
+        return {
+          id: typeof it?.id === 'string' && it.id ? it.id : 'item',
+          title,
+          note: clean(it?.note ?? '', MAX_ITEM_NOTE),
+          link: urlCheck.ok ? urlCheck.value : '',
+          updatedAt: typeof it?.updatedAt === 'number' ? it.updatedAt : (guest.joinedAt || 0),
+        };
+      })
+      .filter((x): x is WishItem => x !== null)
+      .slice(0, MAX_WISH_ITEMS);
+  }
+  const legacy = clean(guest.wish ?? '', MAX_ITEM_TITLE);
+  if (legacy) {
+    return [{ id: 'legacy', title: legacy, note: '', link: '', updatedAt: guest.joinedAt || 0 }];
+  }
+  return [];
 }
 
 export type JoinInput = { name?: unknown; pin?: unknown; sweater?: unknown };
@@ -45,12 +94,19 @@ export type CreateInput = JoinInput & { roomName?: unknown; exchangeDate?: unkno
 
 export function createRoom(code: string, input: CreateInput, now: number) {
   const roomName = clean(input.roomName, 40);
-  if (!roomName) throw new RoomError(400, 'Give the room a name, like "Team Christmas party".');
+  if (!roomName) throw new RoomError(400, 'Give the room a name, like "Reyes family Christmas".');
   const exchangeDate = clean(input.exchangeDate, 10);
-  if (exchangeDate && !/^\d{4}-\d{2}-\d{2}$/.test(exchangeDate)) throw new RoomError(400, 'Pick a valid exchange date.');
+  if (exchangeDate && !/^\d{4}-\d{2}-\d{2}$/.test(exchangeDate)) throw new RoomError(400, 'Pick a valid Christmas date.');
   const { guest, token } = makeGuest(validName(input.name), validPin(input.pin), validSweater(input.sweater), now);
   const room: Room = {
-    code, name: roomName, exchangeDate, budget: clean(input.budget, 20), hostId: guest.id, locked: false, createdAt: now, guests: [guest],
+    code,
+    name: roomName,
+    exchangeDate,
+    budget: clean(input.budget, 20),
+    hostId: guest.id,
+    createdAt: now,
+    guests: [guest],
+    messages: [],
   };
   return { room, token };
 }
@@ -93,14 +149,11 @@ export function joinOrLogin(room: Room, input: JoinInput, now: number): Outcome<
     return { room, result: { token: signIn(existing), guestId: existing.id } };
   }
 
-  if (room.locked) throw new RoomError(403, 'This room is locked. Only guests who already joined can sign in.');
   if (room.guests.length >= MAX_GUESTS) throw new RoomError(403, `This room is full (${MAX_GUESTS} guests).`);
   const { guest, token } = makeGuest(name, pin, validSweater(input.sweater), now);
   room.guests.push(guest);
   return { room, result: { token, guestId: guest.id } };
 }
-
-const started = (room: Room) => room.guests.some((g) => g.pick);
 
 function requireHost(room: Room, actorId: string) {
   if (room.hostId !== actorId) throw new RoomError(403, 'Only the host can do that.');
@@ -111,19 +164,10 @@ function requireGuest(room: Room, id: unknown) {
   return g;
 }
 
-export function setLocked(room: Room, actorId: string, locked: boolean): Outcome<null> {
-  requireHost(room, actorId);
-  if (locked && room.guests.length < MIN_GUESTS) throw new RoomError(409, `You need at least ${MIN_GUESTS} guests before you lock the room.`);
-  if (!locked && started(room)) throw new RoomError(409, 'Someone has already picked, so the room stays locked.');
-  room.locked = locked;
-  return { room, result: null };
-}
-
 export function removeGuest(room: Room, actorId: string, guestId: unknown): Outcome<null> {
   requireHost(room, actorId);
   const g = requireGuest(room, guestId);
   if (g.id === room.hostId) throw new RoomError(409, 'The host cannot be removed.');
-  if (room.locked) throw new RoomError(409, 'Unlock the room before you remove a guest.');
   room.guests = room.guests.filter((x) => x.id !== g.id);
   return { room, result: null };
 }
@@ -135,14 +179,38 @@ export function resetPin(room: Room, actorId: string, guestId: unknown): Outcome
   return { room, result: null };
 }
 
-/** A guest sets their own gift hint. Allowed at any time, so the guest who drew them sees the latest. */
-export function setWish(room: Room, actorId: string, wish: unknown): Outcome<null> {
-  requireGuest(room, actorId).wish = clean(wish, MAX_WISH);
-  return { room, result: null };
+/** A signed-in guest replaces their structured wishlist items posted to the room wall. */
+export function setWishlist(room: Room, actorId: string, rawItems: unknown, now = Date.now()): Outcome<WishItem[]> {
+  const g = requireGuest(room, actorId);
+  if (!Array.isArray(rawItems)) throw new RoomError(400, 'Wishlist items must be a list.');
+  if (rawItems.length > MAX_WISH_ITEMS) {
+    throw new RoomError(400, `You can pin up to ${MAX_WISH_ITEMS} items on your wishlist.`);
+  }
+
+  const next: WishItem[] = rawItems.map((entry, idx) => {
+    const item = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    const title = clean(item.title, MAX_ITEM_TITLE);
+    if (!title) throw new RoomError(400, `Item #${idx + 1} needs a title.`);
+    const note = clean(item.note ?? '', MAX_ITEM_NOTE);
+    const linkCheck = sanitizeHttpUrl(item.link ?? '');
+    if (!linkCheck.ok) throw new RoomError(400, linkCheck.error);
+    const id = typeof item.id === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(item.id) ? item.id : newId();
+    return {
+      id,
+      title,
+      note,
+      link: linkCheck.value,
+      updatedAt: typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt) ? item.updatedAt : now,
+    };
+  });
+
+  g.items = next;
+  delete g.wish;
+  return { room, result: next };
 }
 
 /** A signed-in guest posts a message to the room chat. Keeps the last 60 messages. */
-export function addMessage(room: Room, actorId: string, rawText: unknown): Outcome<ChatMessage> {
+export function addMessage(room: Room, actorId: string, rawText: unknown, now = Date.now()): Outcome<ChatMessage> {
   const g = requireGuest(room, actorId);
   const text = clean(rawText, 140);
   if (!text) throw new RoomError(400, 'Type a message to send.');
@@ -152,52 +220,36 @@ export function addMessage(room: Room, actorId: string, rawText: unknown): Outco
     senderName: g.name,
     senderSweater: g.sweater,
     text,
-    createdAt: Date.now(),
+    createdAt: now,
   };
   room.messages = (room.messages || []).concat(msg).slice(-60);
   return { room, result: msg };
 }
 
-/**
- * Chooses who `pickerId` draws. Guarantees the draw can always finish with nobody drawing themselves:
- * when two pickers remain and the other one is still undrawn, the picker must take that other guest.
- */
-export function choosePick(guests: Pick<Guest, 'id' | 'pick'>[], pickerId: string, rng: () => number = Math.random): string {
-  const drawn = new Set(guests.map((g) => g.pick).filter(Boolean));
-  const undrawn = guests.filter((g) => !drawn.has(g.id)).map((g) => g.id);
-  const waiting = guests.filter((g) => !g.pick).map((g) => g.id);
-  const options = undrawn.filter((id) => id !== pickerId);
-  if (!options.length) throw new RoomError(500, 'No name is left to draw. Ask the host to check the room.');
-  if (waiting.length === 2) {
-    const other = waiting.find((id) => id !== pickerId)!;
-    if (options.includes(other)) return other;
-  }
-  return options[Math.floor(rng() * options.length)];
-}
-
-/** A guest picks for themselves, or the host picks on behalf of `forGuestId`. */
-export function pick(room: Room, actorId: string, forGuestId?: unknown, rng?: () => number): Outcome<{ pickerId: string; onBehalf: boolean }> {
-  const onBehalf = !!forGuestId && forGuestId !== actorId;
-  if (onBehalf) requireHost(room, actorId);
-  const picker = requireGuest(room, onBehalf ? forGuestId : actorId);
-  if (!room.locked) throw new RoomError(409, 'The jar opens after the host locks the room.');
-  if (picker.pick) throw new RoomError(409, onBehalf ? `${picker.name} has already picked.` : 'You have already picked.');
-  picker.pick = choosePick(room.guests, picker.id, rng);
-  return { room, result: { pickerId: picker.id, onBehalf } };
-}
-
 export function publicView(room: Room, meId: string | null): RoomView {
   const me = room.guests.find((g) => g.id === meId) ?? null;
-  const drawn = new Set(room.guests.map((g) => g.pick).filter(Boolean));
-  const picked = me?.pick ? room.guests.find((g) => g.id === me.pick) ?? null : null;
+  const guests = room.guests.map((g) => ({
+    id: g.id,
+    name: g.name,
+    sweater: g.sweater,
+    isHost: g.id === room.hostId,
+    pinReset: g.pinReset,
+    items: normalizeItems(g),
+  }));
+  const mePublic = me ? guests.find((g) => g.id === me.id) ?? null : null;
   return {
-    code: room.code, name: room.name, exchangeDate: room.exchangeDate, budget: room.budget,
-    locked: room.locked, started: started(room), papersLeft: room.guests.length - drawn.size,
-    guests: room.guests.map((g) => ({ id: g.id, name: g.name, sweater: g.sweater, hasPicked: !!g.pick, isHost: g.id === room.hostId, pinReset: g.pinReset })),
+    code: room.code,
+    name: room.name,
+    exchangeDate: room.exchangeDate,
+    budget: room.budget,
+    guests,
     messages: room.messages ?? [],
-    me: me ? {
-      id: me.id, name: me.name, isHost: me.id === room.hostId, wish: me.wish ?? '',
-      pickId: picked?.id ?? null, pickName: picked?.name ?? null, pickWish: picked?.wish ?? '',
+    me: mePublic ? {
+      id: mePublic.id,
+      name: mePublic.name,
+      sweater: mePublic.sweater,
+      isHost: mePublic.isHost,
+      items: mePublic.items,
     } : null,
   };
 }

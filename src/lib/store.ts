@@ -87,7 +87,7 @@ async function notify(code: string) {
       method: 'POST',
       headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages: [{ topic: `room:${code}`, event: 'changed', payload: {} }] }),
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(700),
     });
   } catch { /* ignore */ }
 }

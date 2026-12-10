@@ -22,14 +22,21 @@ export default function ChatPanel({
   me,
   messages,
   onView,
+  onOpenChange,
 }: {
   code: string;
   token: string | null;
   me: { id: string; name: string } | null;
   messages: ChatMessage[];
   onView: (v: RoomView) => void;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+
+  const setOpenBoth = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -94,7 +101,7 @@ export default function ChatPanel({
           type="button"
           className="chat-toggle-btn"
           onClick={() => {
-            setOpen(true);
+            setOpenBoth(true);
             setUnreadCount(0);
           }}
           aria-label={unreadCount > 0 ? `Open chat (${unreadCount} unread)` : 'Open chat'}
@@ -134,7 +141,7 @@ export default function ChatPanel({
             <button
               type="button"
               className="chat-close-btn"
-              onClick={() => setOpen(false)}
+              onClick={() => setOpenBoth(false)}
               aria-label="Close chat"
               title="Close chat"
             >
