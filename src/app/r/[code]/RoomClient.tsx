@@ -16,7 +16,7 @@ import SharePanel from '@/components/SharePanel';
 import SoundToggle from '@/components/SoundToggle';
 import TouchJoystick from '@/components/TouchJoystick';
 import WishlistWallModal from '@/components/WishlistWallModal';
-import { api, ApiError, clearRoomKey, clearToken, copyText, loadToken, saveRoomKey, saveToken } from '@/lib/client';
+import { api, ApiError, clearRoomKey, clearToken, copyText, loadProfile, loadToken, saveRoomKey, saveToken } from '@/lib/client';
 import { play } from '@/lib/sound';
 import { MAX_ROOM_PASSWORD, type RoomView } from '@/lib/types';
 import type { RoomScene } from '@/scene/roomScene';
@@ -387,6 +387,16 @@ export default function RoomClient({ code }: { code: string }) {
       const res = await api.verifyPassword(code, token.current, roomPwDraft.trim());
       saveRoomKey(code, res.roomKey);
       setRoomPwDraft('');
+      const profile = loadProfile();
+      if (profile && !res.view.me) {
+        try {
+          const joined = await api.join(code, profile);
+          seated(joined.token, joined.view);
+          return;
+        } catch {
+          // Fall back to showing the join form if auto-join fails (e.g. wrong PIN for existing name)
+        }
+      }
       setView(res.view);
     } catch (err) {
       setUnlockError((err as Error).message);
@@ -409,7 +419,7 @@ export default function RoomClient({ code }: { code: string }) {
       )}
 
       <header className="top">
-        <Link className="brand" href="/"><b>Secret Santa</b><span>christmas wish wall</span></Link>
+        <Link className="brand" href="/" onClick={() => clearRoomKey(code)}><b>Secret Santa</b><span>christmas wish wall</span></Link>
         {offline && <div className="chip warn" role="status">Reconnecting…</div>}
         {view && (
           <button type="button" className="chip" onClick={async () => setCopied(await copyText(link))} title="Copy the room link">
@@ -518,7 +528,7 @@ export default function RoomClient({ code }: { code: string }) {
             </div>
           </form>
         ) : !me ? (
-          <JoinPanel code={code} view={view} onJoined={seated} onCancel={() => router.push('/')} />
+          <JoinPanel code={code} view={view} onJoined={seated} onCancel={() => { clearRoomKey(code); router.push('/'); }} />
         ) : hostOpen && me.isHost ? (
           <HostPanel code={code} link={link} view={view} token={token.current} onView={applyView} onClose={() => setHostOpen(false)} />
         ) : switching ? (
