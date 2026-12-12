@@ -386,14 +386,16 @@ export default function RoomClient({ code }: { code: string }) {
 
   return (
     <main className="app room-app">
-      <SceneCanvas
-        onReady={setScene}
-        onSelectGuest={(id) => openWall(id)}
-        onOpenWall={(id) => openWall(id)}
-        onNearWallChange={setNearWall}
-        onTalkToSanta={openSanta}
-        onNearSantaChange={setNearSanta}
-      />
+      {!isLockedOut && (
+        <SceneCanvas
+          onReady={setScene}
+          onSelectGuest={(id) => openWall(id)}
+          onOpenWall={(id) => openWall(id)}
+          onNearWallChange={setNearWall}
+          onTalkToSanta={openSanta}
+          onNearSantaChange={setNearSanta}
+        />
+      )}
 
       <header className="top">
         <Link className="brand" href="/"><b>Bunot</b><span>christmas wish wall</span></Link>
