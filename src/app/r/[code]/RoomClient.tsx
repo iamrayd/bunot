@@ -64,6 +64,7 @@ export default function RoomClient({ code }: { code: string }) {
   const [pmOpen, setPmOpen] = useState(false);
   const [pmTargetGuestId, setPmTargetGuestId] = useState<string | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const autoJoinTried = useRef(false);
 
   useEffect(() => {
     try {
@@ -289,6 +290,17 @@ export default function RoomClient({ code }: { code: string }) {
       scene?.setMoveInput(0, 0);
     }
   }, [wallOpen, santaOpen, leaveConfirmOpen, scene]);
+
+  // Auto-join room when already signed in on the Lobby (profile in localStorage)
+  useEffect(() => {
+    if (!view || view.lockedOut || view.me || autoJoinTried.current) return;
+    const profile = loadProfile();
+    if (!profile) return;
+    autoJoinTried.current = true;
+    api.join(code, profile)
+      .then((joined) => seated(joined.token, joined.view))
+      .catch(() => { /* Fall back to JoinPanel if auto-join fails */ });
+  }, [view, code]);
 
   // Throttled broadcast of signed-in player's walked position (ephemeral, zero DB writes)
   const me = view?.me ?? null;
