@@ -1,10 +1,19 @@
 import { NextResponse } from 'next/server';
 import { newRoomCode } from '@/lib/auth';
 import { createRoom, publicView, RoomError } from '@/lib/room';
-import { insertRoom } from '@/lib/store';
+import { insertRoom, listRooms } from '@/lib/store';
 import { fail } from '@/lib/respond';
 
 export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  try {
+    const rooms = await listRooms();
+    return NextResponse.json({ rooms });
+  } catch (e) {
+    return fail(e);
+  }
+}
 
 export async function POST(req: Request) {
   try {

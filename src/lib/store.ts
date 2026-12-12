@@ -1,10 +1,11 @@
-import { RoomError, type Outcome } from './room';
-import type { Room } from './types';
+import { normalizeItems, RoomError, type Outcome } from './room';
+import { MAX_GUESTS, type Room, type RoomSummary } from './types';
 
 type Row = { state: Room; version: number };
 
 interface Store {
   get(code: string): Promise<Row | null>;
+  list(): Promise<Room[]>;
   /** false when the code already exists */
   insert(code: string, state: Room): Promise<boolean>;
   /** Saves only if the row is still at `version`. false means someone else changed it first. */
@@ -24,6 +25,12 @@ function supabaseStore(): Store {
       if (!res.ok) throw await fail(res);
       const rows = (await res.json()) as Row[];
       return rows[0] ?? null;
+    },
+    async list() {
+      const res = await fetch(`${rest}?select=state&order=updated_at.desc&limit=30`, { headers, cache: 'no-store' });
+      if (!res.ok) throw await fail(res);
+      const rows = (await res.json()) as { state: Room }[];
+      return rows.map((r) => r.state).filter(Boolean);
     },
     async insert(code, state) {
       const res = await fetch(rest, { method: 'POST', headers: { ...headers, Prefer: 'return=minimal' }, body: JSON.stringify({ code, state, version: 1 }) });
@@ -47,6 +54,7 @@ function memoryStore(): Store {
   const rooms = (g.__bunotRooms ??= new Map());
   return {
     async get(code) { const r = rooms.get(code); return r ? structuredClone(r) : null; },
+    async list() { return [...rooms.values()].map((r) => structuredClone(r.state)).reverse().slice(0, 30); },
     async insert(code, state) { if (rooms.has(code)) return false; rooms.set(code, { state: structuredClone(state), version: 1 }); return true; },
     async cas(code, version, state) {
       const r = rooms.get(code);
@@ -77,6 +85,24 @@ export async function getRoom(code: string): Promise<Room> {
 
 export async function insertRoom(room: Room) {
   return getStore().insert(room.code, room);
+}
+
+export async function listRooms(): Promise<RoomSummary[]> {
+  const rooms = await getStore().list();
+  return rooms
+    .filter((r) => Array.isArray(r.guests) && r.guests.length > 0)
+    .map((r) => {
+      const host = r.guests.find((g) => g.id === r.hostId);
+      const wishCount = r.guests.filter((g) => normalizeItems(g).length > 0).length;
+      return {
+        code: r.code,
+        name: r.name,
+        guestCount: r.guests.length,
+        maxGuests: MAX_GUESTS,
+        wishCount,
+        hostName: host?.name ?? 'Host',
+      };
+    });
 }
 
 /** Tells browsers in the room to refetch. Best effort: polling covers a missed broadcast. */

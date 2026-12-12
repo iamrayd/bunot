@@ -1,4 +1,4 @@
-import type { RoomView, WishItem } from './types';
+import type { RoomSummary, RoomView, WishItem } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -26,6 +26,7 @@ async function call<T>(path: string, init: { method?: string; body?: unknown; to
 export type Identity = { name: string; pin: string; sweater: number };
 
 export const api = {
+  list: () => call<{ rooms: RoomSummary[] }>('/api/rooms'),
   create: (body: Identity & { roomName: string; exchangeDate: string; budget: string }) =>
     call<{ token: string; view: RoomView }>('/api/rooms', { method: 'POST', body }),
   view: (code: string, token: string | null) => call<{ view: RoomView }>(`/api/rooms/${code}`, { token }),

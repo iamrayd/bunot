@@ -1,21 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import SceneCanvas from '@/components/SceneCanvas';
 import IdentityFields from '@/components/IdentityFields';
 import SoundToggle from '@/components/SoundToggle';
 import MusicPlayer from '@/components/MusicPlayer';
 import { api, cleanCode, loadProfile, saveProfile, saveToken, type Identity } from '@/lib/client';
-import { SWEATERS } from '@/lib/types';
+import { SWEATERS, type RoomSummary } from '@/lib/types';
 
-type Tab = 'create' | 'join';
+type Tab = 'lobby' | 'create' | 'join';
 
 export default function Landing() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [profileSet, setProfileSet] = useState(false);
-  const [tab, setTab] = useState<Tab>('create');
+  const [tab, setTab] = useState<Tab>('lobby');
   const [who, setWho] = useState<Identity>({ name: '', pin: '', sweater: SWEATERS[1] });
   const [roomName, setRoomName] = useState('');
   const [exchangeDate, setExchangeDate] = useState('');
@@ -23,6 +23,23 @@ export default function Landing() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const [rooms, setRooms] = useState<RoomSummary[]>([]);
+  const [loadingRooms, setLoadingRooms] = useState(false);
+  const [roomsError, setRoomsError] = useState('');
+
+  const fetchRooms = useCallback(async () => {
+    setLoadingRooms(true);
+    setRoomsError('');
+    try {
+      const { rooms: list } = await api.list();
+      setRooms(list);
+    } catch (err) {
+      setRoomsError((err as Error).message || 'Could not load rooms.');
+    } finally {
+      setLoadingRooms(false);
+    }
+  }, []);
 
   useEffect(() => {
     const saved = loadProfile();
@@ -33,11 +50,19 @@ export default function Landing() {
     setReady(true);
   }, []);
 
+  useEffect(() => {
+    if (profileSet && tab === 'lobby') {
+      void fetchRooms();
+    }
+  }, [profileSet, tab, fetchRooms]);
+
   function show(next: Tab) { setTab(next); setError(''); }
   function onTabKey(e: React.KeyboardEvent) {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
-    const next: Tab = tab === 'create' ? 'join' : 'create';
+    const order: Tab[] = ['lobby', 'create', 'join'];
+    const i = order.indexOf(tab);
+    const next = order[(i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
     show(next);
     document.getElementById(`tab-${next}`)?.focus();
   }
@@ -110,13 +135,57 @@ export default function Landing() {
               </button>
             </div>
 
-            <p>Start a new room for the family or enter a 6-character code to join one.</p>
-            <div className="tabs" role="tablist" aria-label="Start or join" onKeyDown={onTabKey}>
-              <button type="button" role="tab" id="tab-create" aria-controls="pane-create" aria-selected={tab === 'create'} tabIndex={tab === 'create' ? 0 : -1} onClick={() => show('create')}>Start a room</button>
-              <button type="button" role="tab" id="tab-join" aria-controls="pane-join" aria-selected={tab === 'join'} tabIndex={tab === 'join' ? 0 : -1} onClick={() => show('join')}>Join a room</button>
+            <div className="tabs" role="tablist" aria-label="Lobby, start, or join" onKeyDown={onTabKey}>
+              <button type="button" role="tab" id="tab-lobby" aria-controls="pane-lobby" aria-selected={tab === 'lobby'} tabIndex={tab === 'lobby' ? 0 : -1} onClick={() => show('lobby')}>Lobby</button>
+              <button type="button" role="tab" id="tab-create" aria-controls="pane-create" aria-selected={tab === 'create'} tabIndex={tab === 'create' ? 0 : -1} onClick={() => show('create')}>Start room</button>
+              <button type="button" role="tab" id="tab-join" aria-controls="pane-join" aria-selected={tab === 'join'} tabIndex={tab === 'join' ? 0 : -1} onClick={() => show('join')}>Code</button>
             </div>
 
-            {tab === 'create' ? (
+            {tab === 'lobby' ? (
+              <div id="pane-lobby" role="tabpanel" aria-labelledby="tab-lobby" className="room-lobby">
+                <div className="room-lobby-head">
+                  <span>Available rooms ({rooms.length})</span>
+                  <button type="button" className="mini" onClick={fetchRooms} disabled={loadingRooms}>
+                    {loadingRooms ? 'Refreshing…' : '↻ Refresh'}
+                  </button>
+                </div>
+
+                {roomsError && <p className="error" role="alert">{roomsError}</p>}
+
+                {loadingRooms && rooms.length === 0 ? (
+                  <p className="hint">Looking for active rooms…</p>
+                ) : rooms.length === 0 ? (
+                  <div className="room-lobby-empty">
+                    <p>No rooms open right now.</p>
+                    <button type="button" className="btn" onClick={() => show('create')}>Start the first room</button>
+                  </div>
+                ) : (
+                  <ul className="room-lobby-list">
+                    {rooms.map((r) => (
+                      <li key={r.code} className="room-lobby-card">
+                        <div className="room-lobby-info">
+                          <strong>{r.name}</strong>
+                          <small>
+                            Host: {r.hostName} · <code>{r.code}</code>
+                          </small>
+                          <div className="room-lobby-badges">
+                            <span>👥 {r.guestCount}/{r.maxGuests}</span>
+                            <span>📌 {r.wishCount} wishlist{r.wishCount === 1 ? '' : 's'}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn room-lobby-enter"
+                          onClick={() => router.push(`/r/${r.code}`)}
+                        >
+                          Enter
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : tab === 'create' ? (
               <form id="pane-create" role="tabpanel" aria-labelledby="tab-create" onSubmit={create} noValidate>
                 <div className="field">
                   <label htmlFor="room-name">Room name</label>
@@ -145,7 +214,7 @@ export default function Landing() {
                 </div>
                 <p className="error" role="alert">{error}</p>
                 <button className="btn" type="submit">Enter the lodge</button>
-                <p className="note">Ask your host for the 6-character code, or open the link they sent.</p>
+                <p className="note">Ask your host for the 6-character code, or pick a room from the Lobby tab.</p>
               </form>
             )}
           </>

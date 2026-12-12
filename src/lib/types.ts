@@ -65,6 +65,15 @@ export type PublicGuest = {
   items: WishItem[];
 };
 
+export type RoomSummary = {
+  code: string;
+  name: string;
+  guestCount: number;
+  maxGuests: number;
+  wishCount: number;
+  hostName: string;
+};
+
 export type RoomView = {
   code: string;
   name: string;
