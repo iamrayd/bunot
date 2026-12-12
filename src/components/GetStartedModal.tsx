@@ -8,8 +8,8 @@ const STEPS = [
     badge: 'Step 1 of 4',
     icon: '🪪',
     image: '/tutorial/step1.png',
-    title: 'Enter your Name & User ID',
-    body: 'Start by picking your name, a 4-digit User ID (PIN), and your sweater color. Your User ID works like your password — enter the same Name and User ID on any phone or computer to open your account.',
+    title: 'Enter your Name & Password',
+    body: 'Start by picking your name, a password (at least 4 characters), and your sweater color. Enter the same Name and Password on any phone or computer to open your account.',
   },
   {
     badge: 'Step 2 of 4',

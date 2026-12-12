@@ -36,8 +36,8 @@ function validName(raw: unknown) {
   return name;
 }
 function validPin(raw: unknown) {
-  const pin = String(raw ?? '');
-  if (!/^\d{4}$/.test(pin)) throw new RoomError(400, 'Your PIN needs exactly 4 digits.');
+  const pin = String(raw ?? '').trim().slice(0, 32);
+  if (pin.length < 4) throw new RoomError(400, 'Your password needs at least 4 characters.');
   return pin;
 }
 function validSweater(raw: unknown) {
