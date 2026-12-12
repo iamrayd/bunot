@@ -107,7 +107,7 @@ export default function Landing() {
     <main className="app">
       <SceneCanvas onReady={(s) => s?.say('Ho ho ho! Pin your wishes on the wall!', 4)} />
       <header className="top">
-        <div className="brand"><b>Bunot</b><span>christmas wish wall</span></div>
+        <div className="brand"><b>Secret Santa</b><span>christmas wish wall</span></div>
         <SoundToggle />
         <MusicPlayer />
       </header>

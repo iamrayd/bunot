@@ -398,7 +398,7 @@ export default function RoomClient({ code }: { code: string }) {
       )}
 
       <header className="top">
-        <Link className="brand" href="/"><b>Bunot</b><span>christmas wish wall</span></Link>
+        <Link className="brand" href="/"><b>Secret Santa</b><span>christmas wish wall</span></Link>
         {offline && <div className="chip warn" role="status">Reconnecting…</div>}
         {view && (
           <button type="button" className="chip" onClick={async () => setCopied(await copyText(link))} title="Copy the room link">
