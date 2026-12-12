@@ -86,11 +86,11 @@ export default function HostPanel({ code, link, view, token, onView, onClose }: 
           <li key={g.id}>
             <span className="who">{g.name}{g.isHost ? ' (host)' : ''}</span>
             <span className={'pill' + (g.items.length > 0 ? ' done' : '')}>
-              {g.pinReset ? 'New User ID pending' : g.items.length > 0 ? `${g.items.length} wish${g.items.length === 1 ? '' : 'es'}` : 'No wishes yet'}
+              {g.pinReset ? 'New password pending' : g.items.length > 0 ? `${g.items.length} wish${g.items.length === 1 ? '' : 'es'}` : 'No wishes yet'}
             </span>
             {!g.isHost && (
               <span className="acts">
-                {!g.pinReset && <button className="mini" type="button" disabled={busy} onClick={() => act({ type: 'resetPin', guestId: g.id })}>Reset User ID</button>}
+                {!g.pinReset && <button className="mini" type="button" disabled={busy} onClick={() => act({ type: 'resetPin', guestId: g.id })}>Reset password</button>}
                 {confirmRemove === g.id
                   ? <button className="mini" type="button" disabled={busy} onClick={() => act({ type: 'remove', guestId: g.id })}>Yes, remove</button>
                   : <button className="mini" type="button" onClick={() => setConfirmRemove(g.id)}>Remove</button>}

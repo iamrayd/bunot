@@ -82,7 +82,7 @@ export default function Landing() {
     e.preventDefault();
     const cleanName = who.name.trim();
     if (!cleanName) { setError('Type your name so everyone knows whose wishlist it is.'); return; }
-    if (!/^\d{4}$/.test(who.pin)) { setError('Your User ID needs exactly 4 digits.'); return; }
+    if (who.pin.trim().length < 4) { setError('Your password needs at least 4 characters.'); return; }
     const nextWho = { ...who, name: cleanName };
     setWho(nextWho);
     saveProfile(nextWho);
@@ -151,7 +151,6 @@ export default function Landing() {
               <span className="profile-chip-who">
                 <span className="lobby-user-dot" style={{ backgroundColor: sweaterHex }} aria-hidden="true" />
                 <span>Hi, <strong>{who.name}</strong></span>
-                <span className="profile-uid">ID: {who.pin}</span>
               </span>
               <button type="button" className="mini" onClick={() => { setError(''); setProfileSet(false); }}>
                 Edit

@@ -174,7 +174,7 @@ export function joinOrLogin(room: Room, input: JoinInput, now: number, roomKey?:
     if (!checkPin(pin, existing.pinSalt, existing.pinHash)) {
       existing.fails += 1;
       if (existing.fails >= MAX_FAILS) { existing.fails = 0; existing.lockedUntil = now + LOCKOUT_MS; }
-      return { room, error: new RoomError(401, `"${existing.name}" is already in this room. If that is you, enter your PIN. If not, use a different name.`) };
+      return { room, error: new RoomError(401, `"${existing.name}" is already in this room. If that is you, enter your password. If not, use a different name.`) };
     }
     return { room, result: { token: signIn(existing), guestId: existing.id, roomKey: derivedKey } };
   }

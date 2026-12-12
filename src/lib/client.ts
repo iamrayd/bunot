@@ -64,7 +64,7 @@ export function loadProfile(): Identity | null {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return null;
     const p = JSON.parse(raw) as Partial<Identity>;
-    if (typeof p.name === 'string' && p.name.trim() && typeof p.pin === 'string' && /^\d{4}$/.test(p.pin)) {
+    if (typeof p.name === 'string' && p.name.trim() && typeof p.pin === 'string' && p.pin.trim().length >= 4) {
       return { name: p.name.trim(), pin: p.pin, sweater: typeof p.sweater === 'number' ? p.sweater : 0x2f7d57 };
     }
     return null;

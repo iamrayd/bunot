@@ -30,7 +30,7 @@ export default function JoinPanel({
     e.preventDefault();
     if (busy) return;
     if (!who.name.trim()) { setError('Type your name so everyone knows whose wishlist it is.'); return; }
-    if (!/^\d{4}$/.test(who.pin)) { setError('Your User ID needs exactly 4 digits.'); return; }
+    if (who.pin.trim().length < 4) { setError('Your password needs at least 4 characters.'); return; }
     setBusy(true); setError('');
     try {
       const { token, view: v } = await api.join(code, who);
@@ -44,7 +44,7 @@ export default function JoinPanel({
   return (
     <form onSubmit={submit} noValidate>
       <h1>Join {view.name}</h1>
-      <p>Enter your name and 4-digit User ID to walk around as yourself and share your wishlist with Santa.</p>
+      <p>Enter your name and password to walk around as yourself and share your wishlist with Santa.</p>
       <IdentityFields idPrefix="join" value={who} onChange={setWho} />
       <p className="error" role="alert">{error}</p>
       <div className="btns">
@@ -57,7 +57,7 @@ export default function JoinPanel({
           </button>
         )}
       </div>
-      <p className="note">Already joined? Enter the same Name and User ID to open your account on any phone.</p>
+      <p className="note">Already joined? Enter the same Name and Password to open your account on any phone.</p>
     </form>
   );
 }

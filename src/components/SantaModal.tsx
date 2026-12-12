@@ -128,7 +128,7 @@ export default function SantaModal({
                 ? hasWishlist
                   ? `I have ${me.items.length} wish${me.items.length === 1 ? '' : 'es'} from you on the blackboard. Want to update your list?`
                   : "I'm all ears! Ready to make your Christmas wishlist so everyone in the room can see it?"
-                : 'Sign in with your name and 4-digit PIN so I can listen to your wishlist and pin it on the blackboard.'}
+                : 'Sign in with your name and password so I can listen to your wishlist and pin it on the blackboard.'}
             </p>
 
             <div className="santa-options">
