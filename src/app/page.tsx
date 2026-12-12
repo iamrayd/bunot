@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import SceneCanvas from '@/components/SceneCanvas';
+import GetStartedModal from '@/components/GetStartedModal';
 import IdentityFields from '@/components/IdentityFields';
 import SoundToggle from '@/components/SoundToggle';
 import MusicPlayer from '@/components/MusicPlayer';
@@ -15,6 +16,7 @@ export default function Landing() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [profileSet, setProfileSet] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('lobby');
   const [who, setWho] = useState<Identity>({ name: '', pin: '', sweater: SWEATERS[1] });
   const [roomName, setRoomName] = useState('');
@@ -28,6 +30,14 @@ export default function Landing() {
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [roomsError, setRoomsError] = useState('');
+
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem('bunot:seen-tutorial')) {
+        setTutorialOpen(true);
+      }
+    } catch {}
+  }, []);
 
   const fetchRooms = useCallback(async () => {
     setLoadingRooms(true);
@@ -108,9 +118,20 @@ export default function Landing() {
       <SceneCanvas onReady={(s) => s?.say('Ho ho ho! Pin your wishes on the wall!', 4)} />
       <header className="top">
         <div className="brand"><b>Secret Santa</b><span>christmas wish wall</span></div>
+        <button type="button" className="chip" onClick={() => setTutorialOpen(true)}>
+          ? How it works
+        </button>
         <SoundToggle />
         <MusicPlayer />
       </header>
+      {tutorialOpen && (
+        <GetStartedModal
+          onClose={() => {
+            setTutorialOpen(false);
+            try { localStorage.setItem('bunot:seen-tutorial', '1'); } catch {}
+          }}
+        />
+      )}
       <section className="panel">
         <h1>Christmas wish wall by the fire</h1>
 

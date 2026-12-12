@@ -2117,3 +2117,110 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
     display: none;
   }
 }
+
+/* Get Started Tutorial Modal */
+.tutorial-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(16, 12, 18, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.tutorial-card {
+  width: min(440px, 100%);
+  background: #fffaf3;
+  color: #2c1e1a;
+  border-radius: 18px;
+  border: 2px solid #e4d4c3;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  padding: 20px 22px 22px;
+  text-align: center;
+}
+
+.tutorial-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.tutorial-badge {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #2f7d57;
+  background: #e6f3ec;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.tutorial-skip {
+  background: transparent;
+  border: 0;
+  color: #7b6458;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tutorial-skip:hover {
+  color: #2c1e1a;
+}
+
+.tutorial-icon {
+  font-size: 2.6rem;
+  line-height: 1;
+  margin: 6px 0 10px;
+}
+
+.tutorial-title {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #2c1e1a;
+}
+
+.tutorial-body {
+  margin: 0 0 18px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: #5c3a2e;
+}
+
+.tutorial-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.tutorial-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 0;
+  background: #dfd0c0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.tutorial-dot.active {
+  background: #c2283a;
+  transform: scale(1.2);
+}
+
+.tutorial-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-actions .btn {
+  flex: 1;
+}
