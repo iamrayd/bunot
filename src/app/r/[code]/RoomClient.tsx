@@ -481,7 +481,7 @@ export default function RoomClient({ code }: { code: string }) {
 
       {/* Main Side / Modal Panel: visible on Desktop unless minimized; opens on demand on Mobile/Tablet */}
       <section
-        className={'panel' + (panelOpen || !!missing || !view || isLockedOut ? ' mobile-open' : '') + (desktopMinimized && !missing && !isLockedOut ? ' desktop-hidden' : '')}
+        className={'panel' + (panelOpen || !!missing || !view || isLockedOut || !me ? ' mobile-open' : '') + (desktopMinimized && !missing && !isLockedOut && !!me ? ' desktop-hidden' : '')}
         aria-label="Room controls"
       >
         {missing ? (
