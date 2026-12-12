@@ -15,7 +15,7 @@ import SharePanel from '@/components/SharePanel';
 import SoundToggle from '@/components/SoundToggle';
 import TouchJoystick from '@/components/TouchJoystick';
 import WishlistWallModal from '@/components/WishlistWallModal';
-import { api, ApiError, clearToken, copyText, loadToken, saveRoomKey, saveToken } from '@/lib/client';
+import { api, ApiError, clearRoomKey, clearToken, copyText, loadToken, saveRoomKey, saveToken } from '@/lib/client';
 import { play } from '@/lib/sound';
 import { MAX_ROOM_PASSWORD, type RoomView } from '@/lib/types';
 import type { RoomScene } from '@/scene/roomScene';
@@ -351,6 +351,7 @@ export default function RoomClient({ code }: { code: string }) {
         await api.act(code, token.current, { type: 'leave' });
       }
       clearToken(code);
+      clearRoomKey(code);
       token.current = null;
       router.push('/');
     } catch (e) {

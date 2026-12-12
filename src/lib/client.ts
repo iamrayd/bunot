@@ -56,6 +56,7 @@ export function saveRoomKey(code: string, rk: string | null | undefined) {
     else localStorage.removeItem(rkey(code));
   } catch { /* private mode */ }
 }
+export function clearRoomKey(code: string) { try { localStorage.removeItem(rkey(code)); } catch { /* private mode */ } }
 
 const PROFILE_KEY = 'bunot:profile';
 export function loadProfile(): Identity | null {
