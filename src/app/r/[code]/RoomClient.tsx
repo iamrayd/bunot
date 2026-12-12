@@ -65,6 +65,9 @@ export default function RoomClient({ code }: { code: string }) {
   const [pmTargetGuestId, setPmTargetGuestId] = useState<string | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const autoJoinTried = useRef(false);
+  const [pmSeenAt, setPmSeenAt] = useState<number>(0);
+  const [pmToast, setPmToast] = useState(false);
+  const prevUnreadRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -291,6 +294,40 @@ export default function RoomClient({ code }: { code: string }) {
     }
   }, [wallOpen, santaOpen, leaveConfirmOpen, scene]);
 
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(`bunot:pm-seen:${code}`) || '0');
+      if (saved) setPmSeenAt(saved);
+    } catch {}
+  }, [code]);
+
+  const unreadPmCount = useMemo(() => {
+    if (!view?.pmThreads) return 0;
+    let count = 0;
+    for (const t of view.pmThreads) {
+      for (const m of t.messages) {
+        if (!m.fromMe && m.createdAt > pmSeenAt) count += 1;
+      }
+    }
+    return count;
+  }, [view?.pmThreads, pmSeenAt]);
+
+  useEffect(() => {
+    if (pmOpen) {
+      const now = Date.now();
+      setPmSeenAt(now);
+      setPmToast(false);
+      prevUnreadRef.current = 0;
+      try { localStorage.setItem(`bunot:pm-seen:${code}`, String(now)); } catch {}
+      return;
+    }
+    if (unreadPmCount > prevUnreadRef.current) {
+      setPmToast(true);
+      play.reveal();
+    }
+    prevUnreadRef.current = unreadPmCount;
+  }, [unreadPmCount, pmOpen, code]);
+
   // Auto-join room when already signed in on the Lobby (profile in localStorage)
   useEffect(() => {
     if (!view || view.lockedOut || view.me || autoJoinTried.current) return;
@@ -443,7 +480,7 @@ export default function RoomClient({ code }: { code: string }) {
         {me && !isLockedOut && (
           <button
             type="button"
-            className="chip inbox-btn"
+            className={'chip inbox-btn' + (unreadPmCount > 0 ? ' has-unread' : '')}
             onClick={() => {
               setPmTargetGuestId(null);
               setPmOpen(true);
@@ -455,12 +492,26 @@ export default function RoomClient({ code }: { code: string }) {
               <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
               <polyline points="22,6 12,13 2,6" />
             </svg>
-            {(view?.pmThreads?.length ?? 0) > 0 && (
+            {unreadPmCount > 0 ? (
+              <span className="inbox-badge">{unreadPmCount}</span>
+            ) : (view?.pmThreads?.length ?? 0) > 0 ? (
               <span className="count">{view?.pmThreads?.length}</span>
-            )}
+            ) : null}
           </button>
         )}
       </header>
+      {pmToast && !pmOpen && me && !isLockedOut && (
+        <button
+          type="button"
+          className="pm-toast"
+          onClick={() => {
+            setPmTargetGuestId(null);
+            setPmOpen(true);
+          }}
+        >
+          ✉ New secret PM! Tap to view
+        </button>
+      )}
 
       {/* Top-Left Translucent Lobby Users List */}
       {view && !missing && !isLockedOut && !!me && (
