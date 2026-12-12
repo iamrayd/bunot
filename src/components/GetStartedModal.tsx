@@ -61,13 +61,7 @@ export default function GetStartedModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        {current.image ? (
-          <img className="tutorial-img" src={current.image} alt={current.title} />
-        ) : (
-          <div className="tutorial-icon" aria-hidden="true">
-            {current.icon}
-          </div>
-        )}
+        <img className="tutorial-img" src={current.image} alt={current.title} />
         <h2 className="tutorial-title">{current.title}</h2>
         <p className="tutorial-body">{current.body}</p>
 
