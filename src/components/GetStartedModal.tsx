@@ -28,7 +28,7 @@ const STEPS = [
   {
     badge: 'Step 4 of 4',
     icon: '📌',
-    image: undefined,
+    image: '/tutorial/step4.png',
     title: 'Check the Blackboard & Secret PMs',
     body: 'Open the Blackboard to browse everyone’s wishlists. Tap ♥ to let the room know someone is interested, or tap ✉ PM to ask them questions anonymously!',
   },
