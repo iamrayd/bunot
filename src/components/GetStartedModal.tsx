@@ -21,7 +21,7 @@ const STEPS = [
   {
     badge: 'Step 3 of 4',
     icon: '🎅',
-    image: undefined,
+    image: '/tutorial/step3.png',
     title: 'Talk to Santa',
     body: 'Once you step into the lodge, walk up to Santa by the fireplace (or click him) to write your Christmas wishlist and pin it to the blackboard.',
   },
