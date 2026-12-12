@@ -227,6 +227,11 @@ export function setRoomPassword(room: Room, actorId: string, rawPassword: unknow
 /** Allows a signed-in guest to leave the room. Transfers host if the host leaves while others remain. */
 export function leaveRoom(room: Room, actorId: string): Outcome<null> {
   const g = requireGuest(room, actorId);
+  if (g.items && g.items.length > 0) {
+    // Keep the guest and their wishlist on the blackboard; just sign out this device.
+    g.tokenHashes = [];
+    return { room, result: null };
+  }
   const remaining = room.guests.filter((x) => x.id !== g.id);
   if (g.id === room.hostId && remaining.length > 0) {
     room.hostId = remaining[0].id;

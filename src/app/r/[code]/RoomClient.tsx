@@ -691,6 +691,11 @@ export default function RoomClient({ code }: { code: string }) {
             setPmTargetGuestId(guest.id);
             setPmOpen(true);
           }}
+          onRemoveGuest={async (guest) => {
+            if (!token.current) return;
+            const res = await api.act(code, token.current, { type: 'remove', guestId: guest.id });
+            applyView(res.view);
+          }}
         />
       )}
 

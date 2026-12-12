@@ -20,6 +20,7 @@ export default function WishlistWallModal({
   onOpenJoin,
   onHeartGuest,
   onPmGuest,
+  onRemoveGuest,
 }: {
   view: RoomView;
   focusGuestId: string | null;
@@ -29,6 +30,7 @@ export default function WishlistWallModal({
   onOpenJoin: () => void;
   onHeartGuest: (guest: PublicGuest) => Promise<void>;
   onPmGuest: (guest: PublicGuest) => void;
+  onRemoveGuest?: (guest: PublicGuest) => Promise<void>;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
@@ -201,6 +203,19 @@ export default function WishlistWallModal({
                     >
                       ✉ PM
                     </button>
+                    {view.me?.isHost && onRemoveGuest && (
+                      <button
+                        type="button"
+                        className="bb-wish-action-btn"
+                        title="Remove wishlist (Host only)"
+                        onClick={async () => {
+                          await onRemoveGuest(focusedGuest);
+                          onSelectGuest(null);
+                        }}
+                      >
+                        🗑 Remove
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
