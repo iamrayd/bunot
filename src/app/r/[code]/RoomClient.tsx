@@ -540,12 +540,6 @@ export default function RoomClient({ code }: { code: string }) {
       {/* Desktop minimized restore pill */}
       {view && desktopMinimized && !missing && (
         <div className="desktop-mini-bar">
-          <button type="button" className="btn big" onClick={() => openWall()}>
-            📌 View Blackboard ({postedCount})
-          </button>
-          <button type="button" className="btn" onClick={openSanta}>
-            🎅 {me ? (hasWishlist ? 'Change my wishlist' : 'Make a wishlist') : 'Talk to Santa'}
-          </button>
           <button type="button" className="chip" onClick={() => setDesktopMinimized(false)}>
             Room panel
           </button>
@@ -615,24 +609,8 @@ export default function RoomClient({ code }: { code: string }) {
             <h1>{view.name}</h1>
             {details.length > 0 && <ul className="details" style={{ marginTop: 4 }}>{details.map((d) => <li key={d}>{d}</li>)}</ul>}
 
-            <div className="btns" style={{ flexDirection: 'column', marginTop: 12 }}>
-              <button
-                type="button"
-                className="btn big"
-                onClick={openSanta}
-              >
-                🎅 {hasWishlist ? `Change my wishlist (${me.items.length})` : 'Make a wishlist'}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => openWall()}
-              >
-                📌 View Blackboard ({postedCount})
-              </button>
-            </div>
-            <p className="hint" style={{ textAlign: 'center', marginTop: 8 }}>
-              Walk with <strong>WASD</strong> and talk to <strong>Santa</strong> by the fireplace, or click any figure/card in the lodge.
+            <p className="hint" style={{ textAlign: 'center', marginTop: 12 }}>
+              Walk with <strong>WASD</strong> and talk to <strong>Santa</strong> by the fireplace, or walk up to the <strong>Blackboard</strong> to see everyone&apos;s wishes.
             </p>
 
             <div className="btns foot">
