@@ -6,8 +6,8 @@ import SceneCanvas from '@/components/SceneCanvas';
 import IdentityFields from '@/components/IdentityFields';
 import SoundToggle from '@/components/SoundToggle';
 import MusicPlayer from '@/components/MusicPlayer';
-import { api, cleanCode, loadProfile, saveProfile, saveToken, type Identity } from '@/lib/client';
-import { SWEATERS, type RoomSummary } from '@/lib/types';
+import { api, cleanCode, loadProfile, saveProfile, saveRoomKey, saveToken, type Identity } from '@/lib/client';
+import { MAX_ROOM_PASSWORD, SWEATERS, type RoomSummary } from '@/lib/types';
 
 type Tab = 'lobby' | 'create' | 'join';
 
@@ -20,6 +20,7 @@ export default function Landing() {
   const [roomName, setRoomName] = useState('');
   const [exchangeDate, setExchangeDate] = useState('');
   const [budget, setBudget] = useState('');
+  const [roomPassword, setRoomPassword] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,8 +86,9 @@ export default function Landing() {
     if (!roomName.trim()) { setError('Give the room a name, like "Reyes family Christmas".'); return; }
     setBusy(true); setError('');
     try {
-      const { token, view } = await api.create({ ...who, roomName, exchangeDate, budget });
+      const { token, roomKey, view } = await api.create({ ...who, roomName, exchangeDate, budget, roomPassword });
       saveToken(view.code, token);
+      saveRoomKey(view.code, roomKey);
       router.push(`/r/${view.code}`);
     } catch (err) {
       setError((err as Error).message); setBusy(false);
@@ -164,7 +166,7 @@ export default function Landing() {
                     {rooms.map((r) => (
                       <li key={r.code} className="room-lobby-card">
                         <div className="room-lobby-info">
-                          <strong>{r.name}</strong>
+                          <strong>{r.hasPassword ? '🔒 ' : ''}{r.name}</strong>
                           <small>
                             Host: {r.hostName} · <code>{r.code}</code>
                           </small>
@@ -200,6 +202,10 @@ export default function Landing() {
                     <label htmlFor="room-budget">Budget idea <span className="opt">optional</span></label>
                     <input id="room-budget" type="text" maxLength={20} placeholder="e.g. ₱500" value={budget} onChange={(e) => setBudget(e.target.value)} />
                   </div>
+                </div>
+                <div className="field">
+                  <label htmlFor="room-password">Room password <span className="opt">optional</span></label>
+                  <input id="room-password" type="password" maxLength={MAX_ROOM_PASSWORD} autoComplete="new-password" placeholder="Leave blank for open room" value={roomPassword} onChange={(e) => setRoomPassword(e.target.value)} />
                 </div>
                 <p className="error" role="alert">{error}</p>
                 <button className="btn" type="submit" disabled={busy}>{busy ? 'Opening the lodge…' : 'Start the room'}</button>

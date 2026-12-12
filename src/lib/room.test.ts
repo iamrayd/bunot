@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMessage, createRoom, findByToken, joinOrLogin, leaveRoom, normalizeItems, publicView, removeGuest, resetPin, RoomError, setWishlist } from './room';
+import { addMessage, createRoom, findByToken, joinOrLogin, leaveRoom, normalizeItems, publicView, removeGuest, resetPin, RoomError, setRoomPassword, setWishlist, verifyRoomPassword } from './room';
 import { MAX_WISH_ITEMS, type Room } from './types';
 import { sanitizeHttpUrl } from './url';
 
@@ -135,5 +135,25 @@ describe('host controls & chat', () => {
     leaveRoom(room, room.hostId);
     expect(room.guests.map((g) => g.name)).toEqual(['Bea']);
     expect(room.hostId).toBe(idOf(room, 'Bea'));
+  });
+
+  it('supports setting, verifying, changing, and removing room passwords', () => {
+    const { room, roomKey } = createRoom('PWROOM', { roomName: 'Secret', name: 'Host', pin: '1111', roomPassword: 'santa' }, NOW);
+    expect(roomKey).toBeTruthy();
+    expect(publicView(room, null).lockedOut).toBe(true);
+    expect(publicView(room, null).guests).toEqual([]);
+    expect(publicView(room, null, roomKey).lockedOut).toBeUndefined();
+    expect(status(() => verifyRoomPassword(room, 'wrong'))).toBe(401);
+    const verifiedKey = verifyRoomPassword(room, 'santa');
+    expect(verifiedKey).toBe(roomKey);
+
+    const nextKey = setRoomPassword(room, room.hostId, 'rudolph').result!;
+    expect(nextKey).not.toBe(roomKey);
+    expect(publicView(room, null, roomKey).lockedOut).toBe(true);
+    expect(publicView(room, null, nextKey).lockedOut).toBeUndefined();
+
+    setRoomPassword(room, room.hostId, '');
+    expect(publicView(room, null).hasPassword).toBe(false);
+    expect(publicView(room, null).lockedOut).toBeUndefined();
   });
 });

@@ -19,8 +19,8 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
     for (let attempt = 0; attempt < 5; attempt++) {
-      const { room, token } = createRoom(newRoomCode(), body, Date.now());
-      if (await insertRoom(room)) return NextResponse.json({ token, view: publicView(room, room.hostId) });
+      const { room, token, roomKey } = createRoom(newRoomCode(), body, Date.now());
+      if (await insertRoom(room)) return NextResponse.json({ token, roomKey, view: publicView(room, room.hostId, roomKey) });
     }
     throw new RoomError(503, 'Could not make a room code. Try again.');
   } catch (e) {

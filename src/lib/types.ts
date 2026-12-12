@@ -4,6 +4,7 @@ export const MAX_NAME = 20;
 export const MAX_WISH_ITEMS = 12;
 export const MAX_ITEM_TITLE = 60;
 export const MAX_ITEM_NOTE = 120;
+export const MAX_ROOM_PASSWORD = 32;
 export { MAX_ITEM_LINK } from './url';
 
 export type WishItem = {
@@ -52,6 +53,8 @@ export type Room = {
   createdAt: number;
   guests: Guest[];
   messages?: ChatMessage[];
+  passwordSalt?: string;
+  passwordHash?: string;
   /** Legacy field ignored in wishlist-wall mode. */
   locked?: boolean;
 };
@@ -72,6 +75,7 @@ export type RoomSummary = {
   maxGuests: number;
   wishCount: number;
   hostName: string;
+  hasPassword: boolean;
 };
 
 export type RoomView = {
@@ -79,6 +83,8 @@ export type RoomView = {
   name: string;
   exchangeDate: string;
   budget: string;
+  hasPassword: boolean;
+  lockedOut?: boolean;
   guests: PublicGuest[];
   messages: ChatMessage[];
   me: null | {

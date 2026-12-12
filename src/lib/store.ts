@@ -101,6 +101,7 @@ export async function listRooms(): Promise<RoomSummary[]> {
         maxGuests: MAX_GUESTS,
         wishCount,
         hostName: host?.name ?? 'Host',
+        hasPassword: !!r.passwordHash,
       };
     });
 }

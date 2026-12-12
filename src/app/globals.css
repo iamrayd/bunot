@@ -98,7 +98,7 @@ button.chip:hover { background: rgba(22, 12, 18, .9); }
 .row .field.pin { flex: 0 0 98px; }
 label, legend { font-size: 13.5px; font-weight: 700; color: var(--ink-soft); padding: 0; }
 .opt { font-weight: 500; opacity: .8; }
-input[type="text"], input[type="date"] { width: 100%; min-height: 44px; border: 2px solid var(--line); border-radius: 12px; padding: 7px 12px; background: #fff;
+input[type="text"], input[type="password"], input[type="date"] { width: 100%; min-height: 44px; border: 2px solid var(--line); border-radius: 12px; padding: 7px 12px; background: #fff;
   color: var(--ink); font: 600 17px var(--body); color-scheme: light; }
 input::placeholder { color: #b39d88; font-weight: 500; }
 input.code { text-transform: uppercase; letter-spacing: .2em; font-size: 24px; text-align: center; min-height: 54px; }
@@ -1787,6 +1787,19 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
   padding: 6px 14px !important;
   font-size: 14px !important;
   flex-shrink: 0;
+}
+
+.host-pw-box {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(226, 207, 168, .35);
+  border: 1.5px solid var(--line);
+}
+.host-pw-head {
+  font-size: 13.5px;
+  color: var(--ink);
+  margin-bottom: 4px;
 }
 
 

@@ -14,6 +14,11 @@ export function checkPin(pin: string, salt: string, hash: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Derives a stateless access key from the room's scrypt password hash (auto-rotates when password changes). */
+export function roomAccessKey(code: string, passwordHash: string) {
+  return createHash('sha256').update(`${code}:${passwordHash}`).digest('hex');
+}
+
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function newRoomCode() {
   const bytes = randomBytes(6);

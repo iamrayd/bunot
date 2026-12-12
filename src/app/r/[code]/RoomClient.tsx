@@ -14,9 +14,9 @@ import SharePanel from '@/components/SharePanel';
 import SoundToggle from '@/components/SoundToggle';
 import TouchJoystick from '@/components/TouchJoystick';
 import WishlistWallModal from '@/components/WishlistWallModal';
-import { api, ApiError, clearToken, copyText, loadToken, saveToken } from '@/lib/client';
+import { api, ApiError, clearToken, copyText, loadToken, saveRoomKey, saveToken } from '@/lib/client';
 import { play } from '@/lib/sound';
-import type { RoomView } from '@/lib/types';
+import { MAX_ROOM_PASSWORD, type RoomView } from '@/lib/types';
 import type { RoomScene } from '@/scene/roomScene';
 
 const POLL_MS = 4000;
@@ -56,6 +56,9 @@ export default function RoomClient({ code }: { code: string }) {
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState('');
+  const [roomPwDraft, setRoomPwDraft] = useState('');
+  const [unlockingRoom, setUnlockingRoom] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
   const [panelOpen, setPanelOpen] = useState(false);
   const [desktopMinimized, setDesktopMinimized] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
@@ -353,8 +356,30 @@ export default function RoomClient({ code }: { code: string }) {
     }
   }
 
-  const hideJoystick = wallOpen || santaOpen || leaveConfirmOpen || chatOpen || panelOpen || !!missing || !view;
+  const isLockedOut = !!view?.lockedOut;
+  const hideJoystick = isLockedOut || wallOpen || santaOpen || leaveConfirmOpen || chatOpen || panelOpen || !!missing || !view;
   const hasWishlist = !!me && me.items.length > 0;
+
+  async function unlockWithPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (unlockingRoom) return;
+    if (!roomPwDraft.trim()) {
+      setUnlockError('Enter the room password.');
+      return;
+    }
+    setUnlockingRoom(true);
+    setUnlockError('');
+    try {
+      const res = await api.verifyPassword(code, token.current, roomPwDraft.trim());
+      saveRoomKey(code, res.roomKey);
+      setRoomPwDraft('');
+      setView(res.view);
+    } catch (err) {
+      setUnlockError((err as Error).message);
+    } finally {
+      setUnlockingRoom(false);
+    }
+  }
 
   return (
     <main className="app room-app">
@@ -380,7 +405,7 @@ export default function RoomClient({ code }: { code: string }) {
       </header>
 
       {/* Top-Left Translucent Lobby Users List */}
-      {view && !missing && (
+      {view && !missing && !isLockedOut && (
         <LobbyUsersList
           guests={view.guests}
           myId={me?.id ?? null}
@@ -420,7 +445,7 @@ export default function RoomClient({ code }: { code: string }) {
 
       {/* Main Side / Modal Panel: visible on Desktop unless minimized; opens on demand on Mobile/Tablet */}
       <section
-        className={'panel' + (panelOpen || !!missing || !view ? ' mobile-open' : '') + (desktopMinimized && !missing ? ' desktop-hidden' : '')}
+        className={'panel' + (panelOpen || !!missing || !view || isLockedOut ? ' mobile-open' : '') + (desktopMinimized && !missing && !isLockedOut ? ' desktop-hidden' : '')}
         aria-label="Room controls"
       >
         {missing ? (
@@ -431,6 +456,31 @@ export default function RoomClient({ code }: { code: string }) {
           </>
         ) : !view ? (
           <><h1>Opening the lodge…</h1><p>Finding room {code}.</p></>
+        ) : isLockedOut ? (
+          <form onSubmit={unlockWithPassword} noValidate>
+            <h1>🔒 Password required</h1>
+            <p><strong>{view.name}</strong> is protected by a room password. Enter it to step inside and see the wishlists.</p>
+            <div className="field">
+              <label htmlFor="unlock-room-pw">Room password</label>
+              <input
+                id="unlock-room-pw"
+                type="password"
+                maxLength={MAX_ROOM_PASSWORD}
+                autoComplete="current-password"
+                placeholder="Enter room password"
+                value={roomPwDraft}
+                onChange={(e) => setRoomPwDraft(e.target.value)}
+                disabled={unlockingRoom}
+              />
+            </div>
+            <p className="error" role="alert">{unlockError}</p>
+            <div className="btns">
+              <button className="btn" type="submit" disabled={unlockingRoom} style={{ flex: 1 }}>
+                {unlockingRoom ? 'Unlocking…' : 'Enter room'}
+              </button>
+              <Link className="btn ghost" href="/">Back</Link>
+            </div>
+          </form>
         ) : !me ? (
           <>
             <div className="panel-top-row">
@@ -512,7 +562,7 @@ export default function RoomClient({ code }: { code: string }) {
       </section>
 
       {/* Mobile / Tablet Bottom-Center Quick Action Pills */}
-      {view && !missing && !panelOpen && !wallOpen && !santaOpen && (
+      {view && !missing && !isLockedOut && !panelOpen && !wallOpen && !santaOpen && (
         <div className="mobile-action-pills">
           <button type="button" className="mobile-pill gold" onClick={() => openWall()}>
             📌 Blackboard ({postedCount})
@@ -527,7 +577,7 @@ export default function RoomClient({ code }: { code: string }) {
       )}
 
       {/* Lower-Left Room Chat */}
-      {view && (
+      {view && !isLockedOut && (
         <ChatPanel
           code={code}
           token={token.current}

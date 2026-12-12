@@ -1,9 +1,10 @@
-import { checkPin, hashPin, hashToken, newId, newToken } from './auth';
+import { checkPin, hashPin, hashToken, newId, newToken, roomAccessKey } from './auth';
 import {
   MAX_GUESTS,
   MAX_ITEM_NOTE,
   MAX_ITEM_TITLE,
   MAX_NAME,
+  MAX_ROOM_PASSWORD,
   MAX_WISH_ITEMS,
   SWEATERS,
   type ChatMessage,
@@ -89,8 +90,28 @@ export function normalizeItems(guest: Pick<Guest, 'items' | 'wish' | 'joinedAt'>
   return [];
 }
 
-export type JoinInput = { name?: unknown; pin?: unknown; sweater?: unknown };
+export type JoinInput = { name?: unknown; pin?: unknown; sweater?: unknown; roomPassword?: unknown };
 export type CreateInput = JoinInput & { roomName?: unknown; exchangeDate?: unknown; budget?: unknown };
+
+function cleanPassword(raw: unknown) {
+  return String(raw ?? '').trim().slice(0, MAX_ROOM_PASSWORD);
+}
+
+export function hasRoomAccess(room: Room, meId: string | null, roomKey: string | null | undefined): boolean {
+  if (!room.passwordHash) return true;
+  if (meId && room.guests.some((g) => g.id === meId)) return true;
+  if (!roomKey) return false;
+  return roomKey === roomAccessKey(room.code, room.passwordHash);
+}
+
+export function verifyRoomPassword(room: Room, rawPassword: unknown): string {
+  if (!room.passwordHash || !room.passwordSalt) return '';
+  const pw = cleanPassword(rawPassword);
+  if (!pw || !checkPin(pw, room.passwordSalt, room.passwordHash)) {
+    throw new RoomError(401, 'Incorrect room password.');
+  }
+  return roomAccessKey(room.code, room.passwordHash);
+}
 
 export function createRoom(code: string, input: CreateInput, now: number) {
   const roomName = clean(input.roomName, 40);
@@ -98,6 +119,8 @@ export function createRoom(code: string, input: CreateInput, now: number) {
   const exchangeDate = clean(input.exchangeDate, 10);
   if (exchangeDate && !/^\d{4}-\d{2}-\d{2}$/.test(exchangeDate)) throw new RoomError(400, 'Pick a valid Christmas date.');
   const { guest, token } = makeGuest(validName(input.name), validPin(input.pin), validSweater(input.sweater), now);
+  const pw = cleanPassword(input.roomPassword);
+  const pwHash = pw ? hashPin(pw) : null;
   const room: Room = {
     code,
     name: roomName,
@@ -107,8 +130,10 @@ export function createRoom(code: string, input: CreateInput, now: number) {
     createdAt: now,
     guests: [guest],
     messages: [],
+    ...(pwHash ? { passwordSalt: pwHash.salt, passwordHash: pwHash.hash } : {}),
   };
-  return { room, token };
+  const roomKey = pwHash ? roomAccessKey(code, pwHash.hash) : null;
+  return { room, token, roomKey };
 }
 
 export function findByToken(room: Room, token: string | null | undefined) {
@@ -126,7 +151,11 @@ function signIn(guest: Guest) {
 }
 
 /** New name: join as a new guest. Existing name: sign back in with its PIN. */
-export function joinOrLogin(room: Room, input: JoinInput, now: number): Outcome<{ token: string; guestId: string }> {
+export function joinOrLogin(room: Room, input: JoinInput, now: number, roomKey?: string | null): Outcome<{ token: string; guestId: string; roomKey: string | null }> {
+  if (room.passwordHash && !hasRoomAccess(room, null, roomKey)) {
+    verifyRoomPassword(room, input.roomPassword);
+  }
+  const derivedKey = room.passwordHash ? roomAccessKey(room.code, room.passwordHash) : null;
   const name = validName(input.name);
   const pin = validPin(input.pin);
   const existing = room.guests.find((g) => g.nameKey === name.toLowerCase());
@@ -135,7 +164,7 @@ export function joinOrLogin(room: Room, input: JoinInput, now: number): Outcome<
     if (existing.pinReset) {
       const { salt, hash } = hashPin(pin);
       Object.assign(existing, { pinSalt: salt, pinHash: hash, pinReset: false });
-      return { room, result: { token: signIn(existing), guestId: existing.id } };
+      return { room, result: { token: signIn(existing), guestId: existing.id, roomKey: derivedKey } };
     }
     if (existing.lockedUntil > now) {
       const mins = Math.ceil((existing.lockedUntil - now) / 60000);
@@ -146,13 +175,13 @@ export function joinOrLogin(room: Room, input: JoinInput, now: number): Outcome<
       if (existing.fails >= MAX_FAILS) { existing.fails = 0; existing.lockedUntil = now + LOCKOUT_MS; }
       return { room, error: new RoomError(401, `"${existing.name}" is already in this room. If that is you, enter your PIN. If not, use a different name.`) };
     }
-    return { room, result: { token: signIn(existing), guestId: existing.id } };
+    return { room, result: { token: signIn(existing), guestId: existing.id, roomKey: derivedKey } };
   }
 
   if (room.guests.length >= MAX_GUESTS) throw new RoomError(403, `This room is full (${MAX_GUESTS} guests).`);
   const { guest, token } = makeGuest(name, pin, validSweater(input.sweater), now);
   room.guests.push(guest);
-  return { room, result: { token, guestId: guest.id } };
+  return { room, result: { token, guestId: guest.id, roomKey: derivedKey } };
 }
 
 function requireHost(room: Room, actorId: string) {
@@ -177,6 +206,21 @@ export function resetPin(room: Room, actorId: string, guestId: unknown): Outcome
   const g = requireGuest(room, guestId);
   Object.assign(g, { pinReset: true, tokenHashes: [], fails: 0, lockedUntil: 0 });
   return { room, result: null };
+}
+
+/** Host can set, change, or clear (empty string) the room password after creation. */
+export function setRoomPassword(room: Room, actorId: string, rawPassword: unknown): Outcome<string | null> {
+  requireHost(room, actorId);
+  const pw = cleanPassword(rawPassword);
+  if (!pw) {
+    delete room.passwordSalt;
+    delete room.passwordHash;
+    return { room, result: null };
+  }
+  const { salt, hash } = hashPin(pw);
+  room.passwordSalt = salt;
+  room.passwordHash = hash;
+  return { room, result: roomAccessKey(room.code, hash) };
 }
 
 /** Allows a signed-in guest to leave the room. Transfers host if the host leaves while others remain. */
@@ -237,7 +281,22 @@ export function addMessage(room: Room, actorId: string, rawText: unknown, now = 
   return { room, result: msg };
 }
 
-export function publicView(room: Room, meId: string | null): RoomView {
+export function publicView(room: Room, meId: string | null, roomKey?: string | null): RoomView {
+  const hasPassword = !!room.passwordHash;
+  const unlocked = hasRoomAccess(room, meId, roomKey);
+  if (!unlocked) {
+    return {
+      code: room.code,
+      name: room.name,
+      exchangeDate: room.exchangeDate,
+      budget: room.budget,
+      hasPassword: true,
+      lockedOut: true,
+      guests: [],
+      messages: [],
+      me: null,
+    };
+  }
   const me = room.guests.find((g) => g.id === meId) ?? null;
   const guests = room.guests.map((g) => ({
     id: g.id,
@@ -253,6 +312,7 @@ export function publicView(room: Room, meId: string | null): RoomView {
     name: room.name,
     exchangeDate: room.exchangeDate,
     budget: room.budget,
+    hasPassword,
     guests,
     messages: room.messages ?? [],
     me: mePublic ? {

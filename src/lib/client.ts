@@ -6,12 +6,16 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
+async function call<T>(path: string, init: { method?: string; body?: unknown; token?: string | null; roomKey?: string | null } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method: init.method ?? 'GET',
-      headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}) },
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...(init.roomKey ? { 'x-room-key': init.roomKey } : {}),
+      },
       body: init.body ? JSON.stringify(init.body) : undefined,
       cache: 'no-store',
     });
@@ -27,19 +31,31 @@ export type Identity = { name: string; pin: string; sweater: number };
 
 export const api = {
   list: () => call<{ rooms: RoomSummary[] }>('/api/rooms'),
-  create: (body: Identity & { roomName: string; exchangeDate: string; budget: string }) =>
-    call<{ token: string; view: RoomView }>('/api/rooms', { method: 'POST', body }),
-  view: (code: string, token: string | null) => call<{ view: RoomView }>(`/api/rooms/${code}`, { token }),
-  join: (code: string, body: Identity) => call<{ token: string; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', body: { type: 'join', ...body } }),
-  act: (code: string, token: string | null, body: { type: 'remove' | 'resetPin' | 'setWishlist' | 'chat' | 'leave'; guestId?: string; items?: WishItem[]; text?: string }) =>
-    call<{ view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', token, body }),
+  create: (body: Identity & { roomName: string; exchangeDate: string; budget: string; roomPassword?: string }) =>
+    call<{ token: string; roomKey?: string | null; view: RoomView }>('/api/rooms', { method: 'POST', body }),
+  view: (code: string, token: string | null) =>
+    call<{ view: RoomView }>(`/api/rooms/${code}`, { token, roomKey: loadRoomKey(code) }),
+  verifyPassword: (code: string, token: string | null, password: string) =>
+    call<{ roomKey: string; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', token, body: { type: 'verifyPassword', password } }),
+  join: (code: string, body: Identity & { roomPassword?: string }) =>
+    call<{ token: string; roomKey?: string | null; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', roomKey: loadRoomKey(code), body: { type: 'join', ...body } }),
+  act: (code: string, token: string | null, body: { type: 'remove' | 'resetPin' | 'setWishlist' | 'chat' | 'leave' | 'setPassword'; guestId?: string; items?: WishItem[]; text?: string; password?: string }) =>
+    call<{ roomKey?: string | null; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', token, roomKey: loadRoomKey(code), body }),
 };
 
 const key = (code: string) => `bunot:${code}`;
 export function loadToken(code: string) { try { return localStorage.getItem(key(code)); } catch { return null; } }
 export function saveToken(code: string, token: string) { try { localStorage.setItem(key(code), token); } catch { /* private mode */ } }
-
 export function clearToken(code: string) { try { localStorage.removeItem(key(code)); } catch { /* private mode */ } }
+
+const rkey = (code: string) => `bunot:rkey:${code.toUpperCase()}`;
+export function loadRoomKey(code: string) { try { return localStorage.getItem(rkey(code)); } catch { return null; } }
+export function saveRoomKey(code: string, rk: string | null | undefined) {
+  try {
+    if (rk) localStorage.setItem(rkey(code), rk);
+    else localStorage.removeItem(rkey(code));
+  } catch { /* private mode */ }
+}
 
 const PROFILE_KEY = 'bunot:profile';
 export function loadProfile(): Identity | null {
