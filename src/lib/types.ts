@@ -44,6 +44,39 @@ export type ChatMessage = {
   createdAt: number;
 };
 
+export type PmMessage = {
+  id: string;
+  senderId: string;
+  text: string;
+  createdAt: number;
+};
+
+export type PmThread = {
+  id: string;
+  initiatorId: string;
+  recipientId: string;
+  updatedAt: number;
+  messages: PmMessage[];
+};
+
+export type PublicPmMessage = {
+  id: string;
+  fromMe: boolean;
+  text: string;
+  createdAt: number;
+};
+
+export type PublicPmThread = {
+  id: string;
+  /** Only populated when `isInitiator` is true; null for the recipient so the sender stays anonymous. */
+  peerId: string | null;
+  label: string;
+  avatarLabel: string;
+  isInitiator: boolean;
+  updatedAt: number;
+  messages: PublicPmMessage[];
+};
+
 export type Room = {
   code: string;
   name: string;
@@ -53,6 +86,7 @@ export type Room = {
   createdAt: number;
   guests: Guest[];
   messages?: ChatMessage[];
+  pmThreads?: PmThread[];
   passwordSalt?: string;
   passwordHash?: string;
   /** Legacy field ignored in wishlist-wall mode. */
@@ -87,6 +121,7 @@ export type RoomView = {
   lockedOut?: boolean;
   guests: PublicGuest[];
   messages: ChatMessage[];
+  pmThreads?: PublicPmThread[];
   me: null | {
     id: string;
     name: string;

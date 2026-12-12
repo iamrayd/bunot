@@ -18,6 +18,8 @@ export default function WishlistWallModal({
   onClose,
   onEditMine,
   onOpenJoin,
+  onHeartGuest,
+  onPmGuest,
 }: {
   view: RoomView;
   focusGuestId: string | null;
@@ -25,11 +27,15 @@ export default function WishlistWallModal({
   onClose: () => void;
   onEditMine: () => void;
   onOpenJoin: () => void;
+  onHeartGuest: (guest: PublicGuest) => Promise<void>;
+  onPmGuest: (guest: PublicGuest) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterMode>('all');
+  const [heartBusy, setHeartBusy] = useState(false);
+  const [heartedIds, setHeartedIds] = useState<Record<string, boolean>>({});
 
   useDialog(root, () => {
     if (focusGuestId) onSelectGuest(null);
@@ -157,7 +163,49 @@ export default function WishlistWallModal({
               <div className="bb-notepad-head">
                 <span className="bb-dot" style={{ backgroundColor: sweaterHex(focusedGuest.sweater) }} aria-hidden="true" />
                 <h3>{focusedGuest.name}&apos;s Wish List</h3>
-                {view.me?.id === focusedGuest.id && <span className="bb-you-tag">You</span>}
+                {view.me?.id === focusedGuest.id ? (
+                  <span className="bb-you-tag">You</span>
+                ) : (
+                  <div className="bb-wish-actions">
+                    <button
+                      type="button"
+                      className={'bb-wish-action-btn heart' + (heartedIds[focusedGuest.id] ? ' hearted' : '')}
+                      disabled={heartBusy}
+                      title="Show interest in this wishlist"
+                      onClick={async () => {
+                        if (!view.me) {
+                          onClose();
+                          onOpenJoin();
+                          return;
+                        }
+                        setHeartBusy(true);
+                        try {
+                          await onHeartGuest(focusedGuest);
+                          setHeartedIds((prev) => ({ ...prev, [focusedGuest.id]: true }));
+                        } finally {
+                          setHeartBusy(false);
+                        }
+                      }}
+                    >
+                      {heartedIds[focusedGuest.id] ? '♥' : '♡'}
+                    </button>
+                    <button
+                      type="button"
+                      className="bb-wish-action-btn pm"
+                      title="Send anonymous PM"
+                      onClick={() => {
+                        if (!view.me) {
+                          onClose();
+                          onOpenJoin();
+                          return;
+                        }
+                        onPmGuest(focusedGuest);
+                      }}
+                    >
+                      ✉ PM
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Ruled lines with coral bullet dots */}

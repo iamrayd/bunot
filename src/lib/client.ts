@@ -39,8 +39,8 @@ export const api = {
     call<{ roomKey: string; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', token, body: { type: 'verifyPassword', password } }),
   join: (code: string, body: Identity & { roomPassword?: string }) =>
     call<{ token: string; roomKey?: string | null; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', roomKey: loadRoomKey(code), body: { type: 'join', ...body } }),
-  act: (code: string, token: string | null, body: { type: 'remove' | 'resetPin' | 'setWishlist' | 'chat' | 'leave' | 'setPassword'; guestId?: string; items?: WishItem[]; text?: string; password?: string }) =>
-    call<{ roomKey?: string | null; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', token, roomKey: loadRoomKey(code), body }),
+  act: (code: string, token: string | null, body: { type: 'remove' | 'resetPin' | 'setWishlist' | 'chat' | 'leave' | 'setPassword' | 'heartWishlist' | 'sendPm'; guestId?: string; threadId?: string; items?: WishItem[]; text?: string; password?: string }) =>
+    call<{ roomKey?: string | null; threadId?: string; view: RoomView }>(`/api/rooms/${code}`, { method: 'POST', token, roomKey: loadRoomKey(code), body }),
 };
 
 const key = (code: string) => `bunot:${code}`;

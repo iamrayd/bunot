@@ -9,6 +9,7 @@ import {
   SWEATERS,
   type ChatMessage,
   type Guest,
+  type PublicPmThread,
   type Room,
   type RoomView,
   type WishItem,
@@ -307,6 +308,32 @@ export function publicView(room: Room, meId: string | null, roomKey?: string | n
     items: normalizeItems(g),
   }));
   const mePublic = me ? guests.find((g) => g.id === me.id) ?? null : null;
+  const pmThreads: PublicPmThread[] = me
+    ? (room.pmThreads ?? [])
+        .filter((t) => t.initiatorId === me.id || t.recipientId === me.id)
+        .map((t) => {
+          const isInitiator = t.initiatorId === me.id;
+          const recipient = guests.find((g) => g.id === t.recipientId);
+          const label = isInitiator ? (recipient?.name ?? 'Guest') : '?';
+          const avatarLabel = isInitiator ? label.slice(0, 1).toUpperCase() : '?';
+          return {
+            id: t.id,
+            peerId: isInitiator ? t.recipientId : null,
+            label,
+            avatarLabel,
+            isInitiator,
+            updatedAt: t.updatedAt,
+            messages: t.messages.map((m) => ({
+              id: m.id,
+              fromMe: m.senderId === me.id,
+              text: m.text,
+              createdAt: m.createdAt,
+            })),
+          };
+        })
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+    : [];
+
   return {
     code: room.code,
     name: room.name,
@@ -315,6 +342,7 @@ export function publicView(room: Room, meId: string | null, roomKey?: string | n
     hasPassword,
     guests,
     messages: room.messages ?? [],
+    pmThreads,
     me: mePublic ? {
       id: mePublic.id,
       name: mePublic.name,
@@ -323,4 +351,69 @@ export function publicView(room: Room, meId: string | null, roomKey?: string | n
       items: mePublic.items,
     } : null,
   };
+}
+
+export function heartWishlist(room: Room, me: Guest, targetGuestId: string): void {
+  const target = room.guests.find((g) => g.id === targetGuestId);
+  if (!target) throw new Error('Guest not found.');
+  if (target.id === me.id) throw new Error('You cannot heart your own wishlist.');
+  room.messages = room.messages ?? [];
+  room.messages.push({
+    id: newId(),
+    senderId: 'system',
+    senderName: 'Wishlist',
+    senderSweater: 0xf2c14e,
+    text: `Someone is interested in ${target.name}'s wishlist!`,
+    createdAt: Date.now(),
+  });
+  if (room.messages.length > 80) {
+    room.messages = room.messages.slice(-80);
+  }
+}
+
+export function sendPm(
+  room: Room,
+  me: Guest,
+  opts: { targetGuestId?: string; threadId?: string; text: string }
+): string {
+  const text = (opts.text ?? '').trim().slice(0, 240);
+  if (!text) throw new Error('Message cannot be empty.');
+  room.pmThreads = room.pmThreads ?? [];
+
+  let thread = opts.threadId
+    ? room.pmThreads.find((t) => t.id === opts.threadId && (t.initiatorId === me.id || t.recipientId === me.id))
+    : undefined;
+
+  if (!thread) {
+    if (!opts.targetGuestId) throw new Error('Recipient not found.');
+    if (opts.targetGuestId === me.id) throw new Error('You cannot PM yourself.');
+    const target = room.guests.find((g) => g.id === opts.targetGuestId);
+    if (!target) throw new Error('Recipient not found.');
+    thread = room.pmThreads.find(
+      (t) => t.initiatorId === me.id && t.recipientId === target.id
+    );
+    if (!thread) {
+      thread = {
+        id: newId(),
+        initiatorId: me.id,
+        recipientId: target.id,
+        updatedAt: Date.now(),
+        messages: [],
+      };
+      room.pmThreads.push(thread);
+    }
+  }
+
+  const now = Date.now();
+  thread.messages.push({
+    id: newId(),
+    senderId: me.id,
+    text,
+    createdAt: now,
+  });
+  if (thread.messages.length > 80) {
+    thread.messages = thread.messages.slice(-80);
+  }
+  thread.updatedAt = now;
+  return thread.id;
 }

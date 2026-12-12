@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { addMessage, findByToken, joinOrLogin, leaveRoom, publicView, removeGuest, resetPin, RoomError, setRoomPassword, setWishlist, verifyRoomPassword } from '@/lib/room';
+import { addMessage, findByToken, heartWishlist, joinOrLogin, leaveRoom, publicView, removeGuest, resetPin, RoomError, sendPm, setRoomPassword, setWishlist, verifyRoomPassword } from '@/lib/room';
 import { getRoom, mutate } from '@/lib/store';
 import { bearer, fail } from '@/lib/respond';
 import type { Room } from '@/lib/types';
@@ -61,6 +61,22 @@ export async function POST(req: Request, { params }: Ctx) {
       }
       case 'setWishlist': { const { room } = await run((r, id) => setWishlist(r, id, body.items, Date.now())); return NextResponse.json({ view: publicView(room, meId, roomKeyHeader) }); }
       case 'chat': { const { room } = await run((r, id) => addMessage(r, id, body.text, Date.now())); return NextResponse.json({ view: publicView(room, meId, roomKeyHeader) }); }
+      case 'heartWishlist': {
+        const { room } = await run((r, id) => {
+          const me = r.guests.find((g) => g.id === id)!;
+          heartWishlist(r, me, body.guestId);
+          return { room: r };
+        });
+        return NextResponse.json({ view: publicView(room, meId, roomKeyHeader) });
+      }
+      case 'sendPm': {
+        const { room, result: threadId } = await run((r, id) => {
+          const me = r.guests.find((g) => g.id === id)!;
+          const tid = sendPm(r, me, { targetGuestId: body.guestId, threadId: body.threadId, text: body.text });
+          return { room: r, result: tid };
+        });
+        return NextResponse.json({ threadId, view: publicView(room, meId, roomKeyHeader) });
+      }
       case 'leave': { const { room } = await run((r, id) => leaveRoom(r, id)); return NextResponse.json({ view: publicView(room, null, roomKeyHeader) }); }
       default: throw new RoomError(400, 'Unknown action.');
     }

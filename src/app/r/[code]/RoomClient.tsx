@@ -10,6 +10,7 @@ import LobbyUsersList from '@/components/LobbyUsersList';
 import MusicPlayer from '@/components/MusicPlayer';
 import SantaModal from '@/components/SantaModal';
 import SceneCanvas from '@/components/SceneCanvas';
+import SecretPmModal from '@/components/SecretPmModal';
 import SharePanel from '@/components/SharePanel';
 import SoundToggle from '@/components/SoundToggle';
 import TouchJoystick from '@/components/TouchJoystick';
@@ -59,6 +60,8 @@ export default function RoomClient({ code }: { code: string }) {
   const [roomPwDraft, setRoomPwDraft] = useState('');
   const [unlockingRoom, setUnlockingRoom] = useState(false);
   const [unlockError, setUnlockError] = useState('');
+  const [pmOpen, setPmOpen] = useState(false);
+  const [pmTargetGuestId, setPmTargetGuestId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [desktopMinimized, setDesktopMinimized] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
@@ -357,7 +360,7 @@ export default function RoomClient({ code }: { code: string }) {
   }
 
   const isLockedOut = !!view?.lockedOut;
-  const hideJoystick = isLockedOut || wallOpen || santaOpen || leaveConfirmOpen || chatOpen || panelOpen || !!missing || !view;
+  const hideJoystick = isLockedOut || wallOpen || santaOpen || pmOpen || leaveConfirmOpen || chatOpen || panelOpen || !!missing || !view;
   const hasWishlist = !!me && me.items.length > 0;
 
   async function unlockWithPassword(e: React.FormEvent) {
@@ -402,6 +405,26 @@ export default function RoomClient({ code }: { code: string }) {
         )}
         <SoundToggle />
         <MusicPlayer />
+        {me && !isLockedOut && (
+          <button
+            type="button"
+            className="chip inbox-btn"
+            onClick={() => {
+              setPmTargetGuestId(null);
+              setPmOpen(true);
+            }}
+            title="Secret PM Inbox"
+            aria-label="Open Secret PM Inbox"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+              <polyline points="22,6 12,13 2,6" />
+            </svg>
+            {(view?.pmThreads?.length ?? 0) > 0 && (
+              <span className="count">{view?.pmThreads?.length}</span>
+            )}
+          </button>
+        )}
       </header>
 
       {/* Top-Left Translucent Lobby Users List */}
@@ -618,6 +641,39 @@ export default function RoomClient({ code }: { code: string }) {
           onClose={closeWall}
           onEditMine={openSanta}
           onOpenJoin={openSanta}
+          onHeartGuest={async (guest) => {
+            if (!token.current) return;
+            const res = await api.act(code, token.current, { type: 'heartWishlist', guestId: guest.id });
+            applyView(res.view);
+          }}
+          onPmGuest={(guest) => {
+            closeWall();
+            setPmTargetGuestId(guest.id);
+            setPmOpen(true);
+          }}
+        />
+      )}
+
+      {/* Secret PM Inbox Modal */}
+      {pmOpen && view && me && (
+        <SecretPmModal
+          view={view}
+          initialTargetGuestId={pmTargetGuestId}
+          onSendPm={async (opts) => {
+            if (!token.current) return;
+            const res = await api.act(code, token.current, {
+              type: 'sendPm',
+              guestId: opts.targetGuestId,
+              threadId: opts.threadId,
+              text: opts.text,
+            }) as { view: RoomView; threadId?: string };
+            applyView(res.view);
+            return res.threadId;
+          }}
+          onClose={() => {
+            setPmOpen(false);
+            setPmTargetGuestId(null);
+          }}
         />
       )}
 
