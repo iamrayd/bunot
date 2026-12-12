@@ -2282,3 +2282,16 @@ fieldset { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
     padding: 8px 12px;
   }
 }
+
+@media (max-width: 640px) {
+  .lobby-users {
+    top: 98px;
+  }
+  .mobile-pills {
+    bottom: 72px;
+    left: 12px;
+    right: 136px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
