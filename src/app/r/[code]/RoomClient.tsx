@@ -522,7 +522,7 @@ export default function RoomClient({ code }: { code: string }) {
               </p>
             </div>
             <hr className="panel-sep" />
-            <JoinPanel code={code} view={view} onJoined={seated} onCancel={() => setPanelOpen(false)} />
+            <JoinPanel code={code} view={view} onJoined={seated} onCancel={() => router.push('/')} />
           </>
         ) : hostOpen && me.isHost ? (
           <HostPanel code={code} link={link} view={view} token={token.current} onView={applyView} onClose={() => setHostOpen(false)} />
