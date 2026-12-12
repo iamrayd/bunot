@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChatPanel from '@/components/ChatPanel';
+import GetStartedModal from '@/components/GetStartedModal';
 import HostPanel from '@/components/HostPanel';
 import JoinPanel from '@/components/JoinPanel';
 import LobbyUsersList from '@/components/LobbyUsersList';
@@ -62,6 +63,15 @@ export default function RoomClient({ code }: { code: string }) {
   const [unlockError, setUnlockError] = useState('');
   const [pmOpen, setPmOpen] = useState(false);
   const [pmTargetGuestId, setPmTargetGuestId] = useState<string | null>(null);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem('bunot:seen-tutorial')) {
+        setTutorialOpen(true);
+      }
+    } catch {}
+  }, []);
   const [panelOpen, setPanelOpen] = useState(false);
   const [desktopMinimized, setDesktopMinimized] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
@@ -361,7 +371,7 @@ export default function RoomClient({ code }: { code: string }) {
   }
 
   const isLockedOut = !!view?.lockedOut;
-  const hideJoystick = isLockedOut || wallOpen || santaOpen || pmOpen || leaveConfirmOpen || chatOpen || panelOpen || !!missing || !view;
+  const hideJoystick = isLockedOut || !me || wallOpen || santaOpen || pmOpen || leaveConfirmOpen || chatOpen || panelOpen || !!missing || !view;
   const hasWishlist = !!me && me.items.length > 0;
 
   async function unlockWithPassword(e: React.FormEvent) {
@@ -387,7 +397,7 @@ export default function RoomClient({ code }: { code: string }) {
 
   return (
     <main className="app room-app">
-      {!isLockedOut && (
+      {!isLockedOut && !!me && (
         <SceneCanvas
           onReady={setScene}
           onSelectGuest={(id) => openWall(id)}
@@ -431,7 +441,7 @@ export default function RoomClient({ code }: { code: string }) {
       </header>
 
       {/* Top-Left Translucent Lobby Users List */}
-      {view && !missing && !isLockedOut && (
+      {view && !missing && !isLockedOut && !!me && (
         <LobbyUsersList
           guests={view.guests}
           myId={me?.id ?? null}
@@ -603,7 +613,7 @@ export default function RoomClient({ code }: { code: string }) {
       )}
 
       {/* Lower-Left Room Chat */}
-      {view && !isLockedOut && (
+      {view && !isLockedOut && !!me && (
         <ChatPanel
           code={code}
           token={token.current}
@@ -676,6 +686,16 @@ export default function RoomClient({ code }: { code: string }) {
           onClose={() => {
             setPmOpen(false);
             setPmTargetGuestId(null);
+          }}
+        />
+      )}
+
+      {/* Get Started Tutorial Modal (on first visit via invite link / QR) */}
+      {tutorialOpen && (
+        <GetStartedModal
+          onClose={() => {
+            setTutorialOpen(false);
+            try { localStorage.setItem('bunot:seen-tutorial', '1'); } catch {}
           }}
         />
       )}
