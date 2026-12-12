@@ -7,24 +7,28 @@ const STEPS = [
   {
     badge: 'Step 1 of 4',
     icon: '🪪',
+    image: '/tutorial/step1.png',
     title: 'Enter your Name & User ID',
     body: 'Start by picking your name, a 4-digit User ID (PIN), and your sweater color. Your User ID works like your password — enter the same Name and User ID on any phone or computer to open your account.',
   },
   {
     badge: 'Step 2 of 4',
     icon: '🏠',
+    image: '/tutorial/step2.png',
     title: 'Browse Rooms or Start Your Own',
     body: 'Check the Lobby to see available rooms, join with a room code, or create your own room. Hosts can also add an optional room password before or after creating a room.',
   },
   {
     badge: 'Step 3 of 4',
     icon: '🎅',
+    image: undefined,
     title: 'Talk to Santa',
     body: 'Once you step into the lodge, walk up to Santa by the fireplace (or click him) to write your Christmas wishlist and pin it to the blackboard.',
   },
   {
     badge: 'Step 4 of 4',
     icon: '📌',
+    image: undefined,
     title: 'Check the Blackboard & Secret PMs',
     body: 'Open the Blackboard to browse everyone’s wishlists. Tap ♥ to let the room know someone is interested, or tap ✉ PM to ask them questions anonymously!',
   },
@@ -57,9 +61,13 @@ export default function GetStartedModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        <div className="tutorial-icon" aria-hidden="true">
-          {current.icon}
-        </div>
+        {current.image ? (
+          <img className="tutorial-img" src={current.image} alt={current.title} />
+        ) : (
+          <div className="tutorial-icon" aria-hidden="true">
+            {current.icon}
+          </div>
+        )}
         <h2 className="tutorial-title">{current.title}</h2>
         <p className="tutorial-body">{current.body}</p>
 
