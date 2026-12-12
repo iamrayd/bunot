@@ -652,15 +652,9 @@ export default function RoomClient({ code }: { code: string }) {
         )}
       </section>
 
-      {/* Mobile / Tablet Bottom-Center Quick Action Pills */}
-      {view && !missing && !isLockedOut && !panelOpen && !wallOpen && !santaOpen && (
+      {/* Mobile / Tablet Room Menu Button */}
+      {view && !missing && !isLockedOut && !!me && !panelOpen && !wallOpen && !santaOpen && (
         <div className="mobile-action-pills">
-          <button type="button" className="mobile-pill gold" onClick={() => openWall()}>
-            📌 Blackboard ({postedCount})
-          </button>
-          <button type="button" className="mobile-pill berry" onClick={openSanta}>
-            🎅 {me ? (hasWishlist ? 'Change List' : 'Make List') : 'Santa'}
-          </button>
           <button type="button" className="mobile-pill dark" onClick={() => setPanelOpen(true)} aria-label="Room menu">
             ☰
           </button>
