@@ -518,25 +518,7 @@ export default function RoomClient({ code }: { code: string }) {
             </div>
           </form>
         ) : !me ? (
-          <>
-            <div className="panel-top-row">
-              <span className="panel-badge">Lobby Open</span>
-              <div className="panel-top-acts">
-                <button type="button" className="mini desktop-only" onClick={() => setDesktopMinimized(true)}>Explore full room</button>
-                <button type="button" className="mini mobile-only" onClick={() => setPanelOpen(false)}>✕ Close</button>
-              </div>
-            </div>
-            <div className="wall-cta-box">
-              <button type="button" className="btn big" style={{ width: '100%' }} onClick={() => openWall()}>
-                📌 View Blackboard ({postedCount})
-              </button>
-              <p className="hint" style={{ textAlign: 'center' }}>
-                Walk up to <strong>Santa</strong> to share your wishlist, or check the <strong>Blackboard</strong> to browse everyone&apos;s wishes!
-              </p>
-            </div>
-            <hr className="panel-sep" />
-            <JoinPanel code={code} view={view} onJoined={seated} onCancel={() => router.push('/')} />
-          </>
+          <JoinPanel code={code} view={view} onJoined={seated} onCancel={() => router.push('/')} />
         ) : hostOpen && me.isHost ? (
           <HostPanel code={code} link={link} view={view} token={token.current} onView={applyView} onClose={() => setHostOpen(false)} />
         ) : switching ? (
