@@ -157,17 +157,6 @@ export default function SantaModal({
                   🎁 Make a wishlist
                 </button>
               )}
-
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => {
-                  onClose();
-                  onOpenBlackboard();
-                }}
-              >
-                📌 View the Blackboard
-              </button>
             </div>
           </div>
         )}
